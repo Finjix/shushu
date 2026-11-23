@@ -1,6 +1,9 @@
 """Validate deployment assets and archived originals without modifying files."""
+import base64
+import io
 import re
 import unittest
+from zipfile import ZipFile
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -28,7 +31,19 @@ def pixels(path):
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "public"
 # Originals deployed as-is because the WebP came out larger than the source.
-DEPLOYED_ORIGINALS = {"about/avatar.jpg", "case01/marketing-popup.png"}
+DEPLOYED_ORIGINALS = {
+    "about/avatar.jpg",
+    "case01/marketing-popup.png",
+    "case03/拉网捕鱼-试玩-poster-360x780.jpeg",
+    # Fragments identify files inside the playable resource archive.
+    "case03/拉网捕鱼-data.js#assets/cc0/snow006/Snow006_2K-JPG_NormalGL.jpg",
+    "case03/拉网捕鱼-data.js#assets/cc0/snow006/Snow006_2K-JPG_Roughness.jpg",
+    "case03/拉网捕鱼-data.js#assets/gof_hero/3d_people_exhibit__normal.png",
+    "case03/拉网捕鱼-data.js#assets/gof_hero/3d_people_exhibit_buster_A_diffuse.png",
+    "case03/拉网捕鱼-data.js#assets/gof_hero/3d_people_exhibit_buster_A_diffuse_zise.png",
+    "case03/拉网捕鱼-data.js#assets/tex_gof/Fire_037_tex.png",
+}
+ORIGINAL_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff"}
 
 
 class AssetReferences(HTMLParser):
@@ -44,19 +59,36 @@ class AssetReferences(HTMLParser):
 
 class AssetTests(unittest.TestCase):
     def test_html_local_references_exist(self):
-        parser = AssetReferences()
-        parser.feed((PUBLIC / "index.html").read_text(encoding="utf-8"))
-        for url in parser.urls:
-            with self.subTest(url=url):
-                self.assertTrue((PUBLIC / unquote(urlsplit(url).path).lstrip("/")).is_file())
+        for html in PUBLIC.rglob("*.html"):
+            parser = AssetReferences()
+            parser.feed(html.read_text(encoding="utf-8"))
+            for url in parser.urls:
+                with self.subTest(html=html, url=url):
+                    self.assertTrue((PUBLIC / unquote(urlsplit(url).path).lstrip("/")).is_file())
 
     def test_no_original_rasters_deployed(self):
-        original_extensions = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff"}
-        deployed = [path.relative_to(PUBLIC / "asset").as_posix() for path in PUBLIC.rglob("*") if path.suffix.lower() in original_extensions]
-        self.assertEqual(sorted(deployed), sorted(DEPLOYED_ORIGINALS))
-        for relative in DEPLOYED_ORIGINALS:
+        originals = {entry for entry in DEPLOYED_ORIGINALS if "#" not in entry}
+        deployed = {path.relative_to(PUBLIC / "asset").as_posix() for path in PUBLIC.rglob("*") if path.suffix.lower() in ORIGINAL_EXTENSIONS}
+        self.assertEqual(deployed, originals)
+        for relative in originals:
             with self.subTest(asset=relative):
                 self.assertEqual((PUBLIC / "asset" / relative).read_bytes(), (ROOT / "original-assets" / relative).read_bytes())
+
+    def test_playable_original_textures_match_the_archived_game(self):
+        relative = "case03/拉网捕鱼-data.js"
+        deployed = (PUBLIC / "asset" / relative).read_text(encoding="utf-8")
+        original = (ROOT / "original-assets" / "case03/拉网捕鱼-试玩.html").read_text(encoding="utf-8")
+        packed = re.fullmatch(r'window\.__fishingCore = "([^"]+)";\n', deployed)[1]
+        embedded = re.search(r'<script type="application/octet-stream" id="__z">([^<]+)</script>', original)[1]
+        with ZipFile(io.BytesIO(base64.b64decode(packed))) as package, ZipFile(io.BytesIO(base64.b64decode(embedded))) as source:
+            originals = {name for name in package.namelist() if Path(name).suffix.lower() in ORIGINAL_EXTENSIONS}
+            self.assertEqual(
+                {relative + "#" + name for name in originals},
+                {entry for entry in DEPLOYED_ORIGINALS if "#" in entry},
+            )
+            for name in originals:
+                with self.subTest(asset=name):
+                    self.assertEqual(package.read(name), source.read(name))
 
     def test_webp_dimensions_alpha_and_lossy_encoding(self):
         for path in (PUBLIC / "asset").rglob("*.webp"):

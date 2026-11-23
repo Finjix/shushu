@@ -263,7 +263,26 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
       assert.equal(await page.locator('#terminal-ready').isVisible(), false, 'No prompt after the last section');
       assert.equal(await page.locator('#scroll-hint').isVisible(), false, 'Last section has no continue hint');
       assert.equal(await page.locator('.terminal-screen').evaluate(screen => screen.scrollWidth <= screen.clientWidth), true);
+
+      await sectionNav.locator('[data-section-target="about"][aria-current="location"]').waitFor();
+      await page.locator('#case02-section').evaluate(section => {
+        const screen = section.closest('.terminal-screen');
+        screen.scrollTop += section.getBoundingClientRect().top - screen.getBoundingClientRect().top;
+      });
+      const scrolledItem = sectionNav.locator('[data-section-target="case02"][aria-current="location"]');
+      await scrolledItem.waitFor();
+      assert.equal(await sectionNav.locator('[aria-current="location"]').count(), 1);
+      assert.ok(await scrolledItem.evaluate(button => {
+        const nav = button.closest('nav');
+        const left = nav.getBoundingClientRect().left;
+        const item = button.getBoundingClientRect();
+        return item.left >= left - 1 && item.right <= left + nav.clientWidth + 1;
+      }), 'The current directory entry stays visible in a scrolling directory');
+      await page.locator('.terminal-screen').evaluate(screen => { screen.scrollTop = screen.scrollHeight; });
+      await sectionNav.locator('[data-section-target="about"][aria-current="location"]').waitFor();
+
       await jump(page, 'welcome');
+      await sectionNav.locator('[data-section-target="welcome"][aria-current="location"]').waitFor();
       assert.equal(await page.locator('#cat-command').isVisible(), true);
       await page.close();
     }
