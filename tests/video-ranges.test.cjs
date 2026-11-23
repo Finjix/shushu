@@ -15,18 +15,25 @@ const URL_BASE = 'https://shushu.example';
 const data = Buffer.from(Array.from({ length: 300000 }, (_, i) => i % 251));
 
 // 模拟 env.ASSETS：按小块流式返回整个文件（模拟线上不带 Content-Length 的情况可选）。
-function assets({ status = 200, withLength = true, extraHeaders = {} } = {}) {
+function assets({ status = 200, withLength = true, extraHeaders = {}, bodySize = data.length } = {}) {
   const calls = [];
+  const cancellations = [];
   return {
     calls,
+    cancellations,
     async fetch(request) {
       calls.push(request);
       if (status !== 200) return new Response(null, { status });
       let offset = 0;
-      const body = new ReadableStream({
+      const body = request.method === 'HEAD' ? null : new ReadableStream({
         pull(controller) {
-          if (offset >= data.length) return controller.close();
-          controller.enqueue(new Uint8Array(data.subarray(offset, offset += 7000)));
+          if (offset >= bodySize) return controller.close();
+          const end = Math.min(offset + 7000, bodySize);
+          controller.enqueue(new Uint8Array(data.subarray(offset, end)));
+          offset = end;
+        },
+        cancel(reason) {
+          cancellations.push(reason);
         },
       });
       const headers = { 'Content-Type': 'video/webm', ETag: '"abc"', ...extraHeaders };
@@ -96,10 +103,30 @@ test('invalid, multipart and stale If-Range requests get the full file', async (
 });
 
 test('HEAD has headers only', async () => {
-  const { response, body } = await call({ method: 'HEAD', headers: { Range: 'bytes=10-19' } });
+  const { response, body, env } = await call({ method: 'HEAD', headers: { Range: 'bytes=10-19' } });
   assert.equal(response.status, 206);
   assert.equal(response.headers.get('Content-Range'), `bytes 10-19/${data.length}`);
   assert.equal(body.length, 0);
+  assert.equal(env.calls[0].method, 'HEAD');
+  assert.equal(env.calls[0].headers.get('Range'), null);
+});
+
+test('range completion and client cancellation stop the upstream stream', async () => {
+  const short = await call({ headers: { Range: 'bytes=10-19' } });
+  assert.equal(short.env.cancellations.length, 1);
+
+  const { onRequest } = await load();
+  const env = assets();
+  const request = new Request(URL_BASE + encodeURI(VIDEO), { headers: { Range: 'bytes=10-' } });
+  const response = await onRequest({ request, env: { ASSETS: env }, next: async () => new Response('next') });
+  const reader = response.body.getReader();
+  assert.equal((await reader.read()).done, false);
+  await reader.cancel('seeked');
+  assert.deepEqual(env.cancellations, ['seeked']);
+});
+
+test('a truncated upstream stream fails the range instead of quietly returning fewer bytes', async () => {
+  await assert.rejects(call({ headers: { Range: 'bytes=6999-14000' }, env: assets({ bodySize: 7000 }) }), /ended before/);
 });
 
 test('falls back to the registered size when the asset has no Content-Length', async () => {

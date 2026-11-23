@@ -121,6 +121,7 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
       assert.equal(await page.locator('#intern-image-viewer-stage').evaluate(stage => stage.classList.contains('is-zoomed')), true);
       await page.keyboard.press('Escape');
       await page.locator('#intern-image-viewer').waitFor({ state: 'hidden' });
+      await page.locator('#intern-image-viewer-image[src]').waitFor({ state: 'detached' });
       await page.waitForTimeout(450); // Ignore the intentional post-close navigation guard.
       await page.locator('#terminal-window').focus();
       await page.keyboard.press('Enter');
@@ -385,8 +386,56 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
     await blocked.keyboard.press('Escape');
     await blocked.locator('#scroll-hint').waitFor({ state: 'visible' });
     await blocked.close();
+
+    const media = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    watch(media);
+    await media.addInitScript(() => {
+      if (window !== window.top) return;
+      localStorage.setItem('finjix-no-animation', 'true');
+      localStorage.setItem('finjix-skip-power-start', 'true');
+    });
+    const videoRequests = [];
+    media.on('request', request => {
+      if (/\.(mp4|webm)$/.test(new URL(request.url()).pathname)) videoRequests.push(request.url());
+    });
+    let playableRequests = 0;
+    await media.route(requestUrl => decodeURIComponent(requestUrl.pathname).endsWith('/拉网捕鱼-data.js'), route => {
+      playableRequests += 1;
+      return route.abort();
+    });
+    await media.goto(url);
+    await media.locator('#scroll-hint').waitFor({ state: 'visible' });
+    assert.deepEqual(videoRequests, [], 'Welcome does not preload video bodies');
+    await jump(media, 'about');
+    await media.locator('#about-content').waitFor();
+    assert.equal(await media.locator('video[src]').count(), 0, 'Skipping sections does not initialize their video players');
+    assert.deepEqual(videoRequests, []);
+    await jump(media, 'casex');
+    const inlineVideo = media.locator('#casex-section video[data-src]');
+    await inlineVideo.scrollIntoViewIfNeeded();
+    await media.waitForFunction(() => document.querySelector('#casex-section video')?.currentTime > 0);
+    const previewRequest = media.waitForRequest(request => decodeURIComponent(new URL(request.url()).pathname).endsWith('/拉网捕鱼-data.js'));
+    await jump(media, 'case03');
+    const playableButton = media.locator('.case-playable .intern-video-open');
+    await playableButton.scrollIntoViewIfNeeded();
+    await previewRequest;
+    await media.locator('.case-playable iframe[src]').waitFor({ state: 'detached' });
+    await media.waitForFunction(() => document.querySelector('#casex-section video')?.paused);
+    await media.locator('#casex-section video[src]').waitFor({ state: 'detached', timeout: 22000 });
+    assert.equal(playableRequests, 1, 'A failed preview leaves its poster without retrying while visible');
+    assert.equal(await media.locator('.case-playable-poster').isVisible(), true);
+    await playableButton.click();
+    const playableDialog = media.locator('#intern-video-viewer[open]');
+    await playableDialog.frameLocator('iframe').locator('#ld-retry').waitFor();
+    await media.keyboard.press('Escape');
+    await playableDialog.waitFor({ state: 'detached' });
+    await jump(media, 'casex');
+    await inlineVideo.scrollIntoViewIfNeeded();
+    await media.waitForFunction(() => document.querySelector('#casex-section video')?.currentTime > 0);
+    await media.close();
+
     assert.deepEqual(errors, []);
-    console.log('Browser regression checks passed (desktop, 320px, no JS, settings, media, cancellation, blocked storage).');
+    console.log('Browser regression checks passed (desktop, 320px, no JS, settings, media lifecycle, cancellation, blocked storage).');
   } finally {
     await browser.close();
   }

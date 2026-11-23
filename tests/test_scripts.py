@@ -73,6 +73,13 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(headers["Location"], "/folder/?test=1")
         self.assertNotIn(b"/__dev_client.js", self.request("/folder/")[2])
 
+    def test_nested_html_uses_static_file_stream(self):
+        status, headers, body = self.request("/folder/", headers={"Range": "bytes=6-11"})
+        self.assertEqual(status, 206)
+        self.assertEqual(headers["Content-Type"], "text/html; charset=utf-8")
+        self.assertEqual(headers["Content-Range"], "bytes 6-11/19")
+        self.assertEqual(body, b"nested")
+
     def test_static_file_ranges(self):
         data = bytes(range(256)) * 1024
         (self.public / "sample.webm").write_bytes(data)
@@ -119,6 +126,20 @@ class PreviewTests(unittest.TestCase):
         (self.public / "empty.webm").write_bytes(b"")
         self.assertEqual(self.request("/empty.webm")[0], 200)
         self.assertEqual(self.request("/empty.webm", headers={"Range": "bytes=0-"})[0], 416)
+
+    def test_range_with_long_decimal_values(self):
+        (self.public / "sample.webm").write_bytes(b"0123456789")
+        huge = "9" * 5000
+        for requested, code, body in (
+            (f"bytes={huge}-", 416, b""),
+            (f"bytes=9-{huge}", 206, b"9"),
+            (f"bytes=-{huge}", 206, b"0123456789"),
+            (f"bytes={'0' * 5000}9-", 206, b"9"),
+        ):
+            with self.subTest(range_kind=requested[:9]):
+                status, _, actual = self.request("/sample.webm", headers={"Range": requested})
+                self.assertEqual(status, code)
+                self.assertEqual(actual, body)
 
     def test_revision_changes_and_reuse_identification(self):
         url = f"http://127.0.0.1:{self.port}/"

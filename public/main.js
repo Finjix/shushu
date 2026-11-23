@@ -22,8 +22,8 @@ const internships = [...document.querySelectorAll(".intern-section")].map((secti
   gallery: section.querySelector(".intern-gallery"),
   mediaItems: [...section.querySelectorAll(".intern-media")],
   videos: [...section.querySelectorAll(".intern-media video, .intern-image-slot video")],
-  // 需要预加载的图片和视频（data-src 在加载开始时移除，这里先记下来）。
-  assets: [...section.querySelectorAll("img[data-src], video[data-src]")],
+  // 图片按板块预取，视频在进入视口或打开弹窗时再加载。
+  assets: [...section.querySelectorAll("img[data-src]")],
   // 穿插在正文中的揭晓块（ABOUT ME 的头像、技能标签），打字进行到其后的第一段文字前揭晓。
   reveals: [...section.querySelectorAll("[data-reveal]")],
 }));
@@ -104,10 +104,9 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     scrollHint.hidden = !welcomeFinished || navigationInProgress || !getNextInternship();
     scheduleSectionNav();
   };
-  // 资源预加载队列。板块由 cat 手动触发，下一个板块是可预知的：
+  // 图片预加载队列。板块由 cat 手动触发，下一个板块是可预知的：
   // 当前板块（now）立即加载且不受并发限制；下一板块（next）在后台预取；再往后或跳转时上方的旧板块（background）
-  // 只在前两者都没有排队时加载。预取限制并发，大文件不会和当前板块抢带宽；
-  // 视频预取只拉元数据和首帧，轮到当前板块时再改为完整缓冲。省流量模式或 2G 网络下只加载当前板块。
+  // 只在前两者都没有排队时加载。省流量模式或 2G 网络下只加载当前板块。
   const PRIORITY = { now: 0, next: 1, background: 2 };
   const MAX_PREFETCH = 2;
   const connection = navigator.connection;
@@ -117,9 +116,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
   let activePrefetches = 0;
   let jobSequence = 0;
   const applyAssetPriority = (job) => {
-    const urgent = job.priority === PRIORITY.now;
-    if (job.element.tagName === "IMG") job.element.fetchPriority = urgent ? "high" : "low";
-    else job.element.preload = urgent ? "auto" : "metadata";
+    job.element.fetchPriority = job.priority === PRIORITY.now ? "high" : "low";
   };
   const startAssetJob = (job) => {
     const { element } = job;
@@ -127,41 +124,33 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     const counted = job.priority !== PRIORITY.now;
     if (counted) activePrefetches += 1;
     let released = false;
-    // 预取名额在图片下载完、视频拿到首帧（预取时拿到元数据）、出错或超时后释放，之后浏览器继续在后台缓冲。
+    // 图片下载完成后立即释放并发名额，解码只影响何时揭晓。
     const release = () => {
       if (released) return;
       released = true;
       job.fetched = true;
-      window.clearTimeout(releaseTimer);
       if (counted) activePrefetches -= 1;
       pumpAssetJobs();
     };
-    const releaseTimer = window.setTimeout(release, 8000);
     const finish = () => {
       if (job.done) return;
       job.done = true;
+      window.clearTimeout(timeout);
+      element.removeEventListener("load", onLoad);
+      element.removeEventListener("error", finish);
+      assetJobs.delete(element);
       job.resolve(element);
       release();
-      pumpAssetJobs();
     };
+    const onLoad = () => {
+      release();
+      if (typeof element.decode === "function") element.decode().then(finish, finish);
+      else finish();
+    };
+    const timeout = window.setTimeout(finish, 8000);
     applyAssetPriority(job);
+    element.addEventListener("load", onLoad, { once: true });
     element.addEventListener("error", finish, { once: true });
-    if (element.tagName === "IMG") {
-      element.addEventListener("load", () => {
-        // 下载完就把名额让给下一个资源；解码只影响何时揭晓。
-        release();
-        if (typeof element.decode === "function") element.decode().then(finish).catch(finish);
-        else finish();
-      }, { once: true });
-    } else {
-      element.addEventListener("loadeddata", finish, { once: true });
-      element.addEventListener("loadedmetadata", () => { if (job.priority !== PRIORITY.now) release(); }, { once: true });
-    }
-    // 视频封面随视频一起由队列加载，不在页面打开时就请求。
-    if (element.dataset.poster) {
-      element.poster = element.dataset.poster;
-      element.removeAttribute("data-poster");
-    }
     element.src = element.dataset.src;
     element.removeAttribute("data-src");
   };
@@ -188,48 +177,78 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
       pendingJobs.push(job);
     } else if (priority < job.priority) {
       job.priority = priority;
-      // 已拿到首帧的预取视频也要升级，才会继续完整缓冲。
       if (job.started) applyAssetPriority(job);
     }
     pumpAssetJobs();
     return job.promise;
   };
-  // 试玩 iframe 运行 WebGL，较重：揭晓后等浏览器空闲、且出现在视口内时才加载，不参与下一模块预取。
-  // 预览离开视口或弹窗打开时通过 postMessage 暂停渲染。
+  // 省流量模式可能跳过旧板块的预取，滚回可见位置时仍加载图片。
+  const visibleImageObserver = "IntersectionObserver" in window ? new IntersectionObserver((entries, observer) => {
+    entries.forEach(({ target, isIntersecting }) => {
+      if (!isIntersecting) return;
+      observer.unobserve(target);
+      void requestAsset(target, PRIORITY.now);
+    });
+  }) : null;
+  internships.forEach((internship) => internship.assets.forEach((image) => visibleImageObserver?.observe(image)));
+  const MEDIA_EVICTION_DELAY = 15000;
   const isViewerOpen = () => internImageViewer.open || internVideoViewer.open;
+  // 试玩进入视口后在浏览器空闲时加载 WebGL。短暂离开时暂停，持续不可见时销毁整个 iframe。
   const playables = new Map();
   const whenIdle = (callback) => (window.requestIdleCallback ? window.requestIdleCallback(callback, { timeout: 1500 }) : window.setTimeout(callback, 300));
+  const canPlayPreview = (state) => state.wanted && state.visible && !state.failed && !document.hidden && !isViewerOpen() && !isLowBandwidth();
+  const evictPlayable = (state) => {
+    window.clearTimeout(state.evictTimer);
+    state.evictTimer = 0;
+    const frame = state.frame;
+    if (!frame.hasAttribute("src")) return;
+    // 新的浏览上下文不会误收旧试玩迟到的 ready 消息。
+    const placeholder = frame.cloneNode();
+    placeholder.removeAttribute("src");
+    placeholder.classList.remove("is-loaded");
+    frame.replaceWith(placeholder);
+    state.frame = placeholder;
+  };
   const syncPlayable = (media) => {
     const state = playables.get(media);
-    const frame = media.querySelector("iframe");
-    if (!state || !frame) return;
-    const shouldPlay = () => state.wanted && state.visible && !isViewerOpen();
-    if (frame.dataset.src) {
-      if (!shouldPlay() || state.loading) return;
+    if (!state) return;
+    const { frame } = state;
+    const shouldPlay = canPlayPreview(state);
+    if (shouldPlay) {
+      window.clearTimeout(state.evictTimer);
+      state.evictTimer = 0;
+    }
+    if (!frame.hasAttribute("src")) {
+      if (!shouldPlay || state.loading) return;
       state.loading = true;
       whenIdle(() => {
         state.loading = false;
-        if (!shouldPlay() || !frame.dataset.src) return;
+        if (!canPlayPreview(state)) return;
+        frame.addEventListener("load", () => syncPlayable(media), { once: true });
         frame.src = frame.dataset.src;
-        frame.removeAttribute("data-src");
       });
       return;
     }
-    frame.contentWindow?.postMessage({ playable: shouldPlay() ? "resume" : "pause" }, "*");
+    frame.contentWindow?.postMessage({ playable: shouldPlay ? "resume" : "pause" }, "*");
+    if (!shouldPlay && !state.evictTimer) {
+      state.evictTimer = window.setTimeout(() => evictPlayable(state), MEDIA_EVICTION_DELAY);
+    }
   };
   const playableObserver = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
       const state = playables.get(entry.target);
-      if (state) state.visible = entry.isIntersecting;
+      if (state) {
+        state.visible = entry.isIntersecting;
+        if (!state.visible) state.failed = false;
+      }
       syncPlayable(entry.target);
     });
   }) : null;
   document.querySelectorAll(".case-playable").forEach((media) => {
-    playables.set(media, { wanted: false, visible: !playableObserver, loading: false });
+    const frame = media.querySelector("iframe[data-src]");
+    if (!frame) return;
+    playables.set(media, { frame, wanted: false, visible: !playableObserver, loading: false, failed: false, evictTimer: 0 });
     playableObserver?.observe(media);
-    // 加载完成时补发一次当前状态：页面已滚走或弹窗已打开时立即暂停。
-    const frame = media.querySelector("iframe");
-    frame?.addEventListener("load", () => syncPlayable(media));
   });
   const loadFrames = (media) => {
     const state = playables.get(media);
@@ -239,64 +258,90 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
   };
   const unloadFrames = (media) => {
     const state = playables.get(media);
-    if (state) state.wanted = false;
-    media.querySelectorAll("iframe[src]:not([data-src])").forEach((frame) => {
-      frame.classList.remove("is-loaded");
-      frame.dataset.src = frame.getAttribute("src");
-      frame.src = "about:blank";
-    });
+    if (!state) return;
+    state.wanted = false;
+    state.failed = false;
+    evictPlayable(state);
   };
   const playMedia = (media) => {
     if (!media) return;
     const playback = media.play();
     if (playback?.catch) playback.catch(() => {});
   };
-  // 内联视频离开视口时暂停、回到视口且已揭晓时继续，视频变多后不会在屏外同时解码。
-  // 观察器只在可见状态变化时回调：揭晓（含菜单跳转一次性揭晓上方板块）时若视频在屏外，
-  // 要按记录的状态跳过播放，等它滚入视口再由观察器开始。
-  // 图片/视频弹窗打开期间，被遮住的内联视频也暂停：弹窗背景带 backdrop-filter 模糊，
-  // 下面每出一帧视频都要重新合成整屏模糊，弱显卡上弹窗的缩放、拖动会明显掉帧。
+  // 只有已揭晓且可见的内联视频需要播放器。弹窗打开时暂停背景视频，避免持续重绘模糊背景。
   const inlineVideoVisible = new WeakMap();
+  const videoEvictions = new WeakMap();
+  const setVideoPoster = (video) => {
+    if (!video.hasAttribute("poster") && video.dataset.poster) video.poster = video.dataset.poster;
+  };
+  const cancelVideoEviction = (video) => {
+    window.clearTimeout(videoEvictions.get(video));
+    videoEvictions.delete(video);
+  };
+  const setVideoSource = (video) => {
+    cancelVideoEviction(video);
+    if (!video.hasAttribute("src") && video.dataset.src) video.src = video.dataset.src;
+  };
+  const pauseInlineVideo = (video) => {
+    video.pause();
+    if (!video.hasAttribute("src") || videoEvictions.has(video)) return;
+    videoEvictions.set(video, window.setTimeout(() => {
+      videoEvictions.delete(video);
+      video.removeAttribute("src");
+      video.load();
+    }, MEDIA_EVICTION_DELAY));
+  };
   const playInlineVideo = (video) => {
-    if (video && !isViewerOpen() && inlineVideoVisible.get(video) !== false) playMedia(video);
+    if (!video || video.closest("dialog")) return;
+    const revealed = video.closest(".intern-media, .intern-image-slot")?.classList.contains("is-visible");
+    const visible = !inlineVideoObserver || inlineVideoVisible.get(video) === true;
+    if (!revealed || !visible || document.hidden || isViewerOpen()) {
+      pauseInlineVideo(video);
+      return;
+    }
+    setVideoPoster(video);
+    if (isLowBandwidth()) {
+      pauseInlineVideo(video);
+      return;
+    }
+    setVideoSource(video);
+    if (video.paused) playMedia(video);
   };
-  const isInlineVideoRevealed = (video) => Boolean(video.currentSrc && video.closest(".intern-media, .intern-image-slot")?.classList.contains("is-visible"));
-  const pauseCoveredMedia = () => {
-    internships.forEach((internship) => internship.videos.forEach((video) => {
-      if (!video.closest("dialog")) video.pause();
-    }));
-    playables.forEach((_, media) => syncPlayable(media));
-  };
-  const resumeCoveredMedia = () => {
-    internships.forEach((internship) => internship.videos.forEach((video) => {
-      if (!video.closest("dialog") && isInlineVideoRevealed(video)) playInlineVideo(video);
-    }));
+  const syncInlineMedia = () => {
+    internships.forEach((internship) => internship.videos.forEach(playInlineVideo));
     playables.forEach((_, media) => syncPlayable(media));
   };
   const inlineVideoObserver = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
     entries.forEach(({ target: video, isIntersecting }) => {
       inlineVideoVisible.set(video, isIntersecting);
-      if (video.closest("dialog")) return;
-      if (!isIntersecting) video.pause();
-      else if (isInlineVideoRevealed(video)) playInlineVideo(video);
+      playInlineVideo(video);
     });
   }) : null;
   internships.forEach((internship) => internship.videos.forEach((video) => inlineVideoObserver?.observe(video)));
-  const loadSectionAssets = (target, priority = PRIORITY.now) => {
+  document.addEventListener("visibilitychange", syncInlineMedia);
+  connection?.addEventListener("change", () => {
+    pumpAssetJobs();
+    syncInlineMedia();
+  });
+  const queueSectionAssets = (target, priority = PRIORITY.now) => {
     const internship = getInternship(target);
-    return Promise.all(internship ? internship.assets.map((element) => requestAsset(element, priority)) : []);
+    if (!internship || (priority !== PRIORITY.now && isLowBandwidth())) return [];
+    if (priority === PRIORITY.now) internship.videos.forEach(setVideoPoster);
+    return internship.assets.map((element) => requestAsset(element, priority));
   };
   // 浏览当前板块时预取下一板块，再往后的一个板块排在后台，避免首屏一次加载全部资源。
   const preloadNextSection = () => {
     const currentIndex = internships.findIndex((internship) => internship.id === currentSection);
     const upcoming = internships.slice(currentIndex + 1).filter((internship) => !internship.started);
-    if (upcoming[0]) void loadSectionAssets(upcoming[0].id, PRIORITY.next);
-    if (upcoming[1]) void loadSectionAssets(upcoming[1].id, PRIORITY.background);
+    if (upcoming[0]) queueSectionAssets(upcoming[0].id, PRIORITY.next);
+    if (upcoming[1]) queueSectionAssets(upcoming[1].id, PRIORITY.background);
   };
-  const waitForSectionAssets = (target, timeout = 5000) => Promise.race([
-    loadSectionAssets(target),
-    new Promise((resolve) => window.setTimeout(resolve, timeout)),
-  ]);
+  const waitForAsset = (promise, timeout) => {
+    let timer;
+    const deadline = new Promise((resolve) => { timer = window.setTimeout(resolve, timeout); });
+    return Promise.race([promise, deadline]).finally(() => window.clearTimeout(timer));
+  };
+  const waitForSectionAssets = (target, timeout = 5000) => waitForAsset(Promise.all(queueSectionAssets(target)), timeout);
   let noAnimation = document.documentElement.classList.contains("no-animation");
   let skipPowerStart = false;
   try { skipPowerStart = localStorage.getItem("finjix-skip-power-start") === "true"; } catch {}
@@ -425,6 +470,14 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     }
   };
 
+  const stopSound = (source, time, ...downstream) => {
+    source.addEventListener("ended", () => {
+      source.disconnect();
+      downstream.forEach((node) => node.disconnect());
+    }, { once: true });
+    source.stop(time);
+  };
+
   // 全站统一的点击/揭晓音效：打开图标、打开任意预览、图片和视频揭晓都用这一声。
   const playImageRevealSound = () => {
     if (!prepareAudio()) return;
@@ -444,7 +497,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
       oscillator.connect(envelope);
       envelope.connect(masterVolume);
       oscillator.start(startTime);
-      oscillator.stop(startTime + 0.23);
+      stopSound(oscillator, startTime + 0.23, envelope);
     };
 
     if (audioContext.state === "running") {
@@ -476,7 +529,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     filter.connect(envelope);
     envelope.connect(masterVolume);
     noise.start(startTime, 0, 0.035);
-    noise.stop(startTime + 0.036);
+    stopSound(noise, startTime + 0.036, filter, envelope);
   };
 
   const revealLogo = async (internship, version = flowVersion) => {
@@ -509,7 +562,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
   const revealBlock = async (internship, block, version) => {
     const image = block.querySelector("img");
     // 头像体积小，揭晓前最多等 1.5 秒，不显示 Loading 提示；技能标签整块直接出现。
-    if (image && !noAnimation) await Promise.race([requestAsset(image, PRIORITY.now), new Promise((resolve) => window.setTimeout(resolve, 1500))]);
+    if (image && !noAnimation) await waitForAsset(requestAsset(image, PRIORITY.now), 1500);
     if (version !== flowVersion) return;
     // 技能标签出现时不播放音效。
     if (block.dataset.reveal !== "skills") playImageRevealSound();
@@ -549,7 +602,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     clickFilter.connect(clickEnvelope);
     clickEnvelope.connect(masterVolume);
     click.start(startTime, 0, 0.05);
-    click.stop(startTime + 0.051);
+    stopSound(click, startTime + 0.051, clickFilter, clickEnvelope);
 
     thock.type = "triangle";
     thock.frequency.setValueAtTime(230, startTime);
@@ -560,7 +613,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     thock.connect(thockEnvelope);
     thockEnvelope.connect(masterVolume);
     thock.start(startTime);
-    thock.stop(startTime + 0.08);
+    stopSound(thock, startTime + 0.08, thockEnvelope);
   };
 
   const typeCharacters = async (target, characters, delayForCharacter, followOutput = false, version = flowVersion) => {
@@ -656,7 +709,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
       unloadFrames(media);
     });
     internship.videos.forEach((video) => {
-      video.pause();
+      pauseInlineVideo(video);
       if (video.readyState > 0) video.currentTime = 0;
     });
     internship.reveals.forEach((block) => block.classList.remove("is-visible"));
@@ -961,14 +1014,14 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     prepareSectionNavigation();
     currentSection = target;
     setSectionNav(target);
-    void loadSectionAssets(target);
+    queueSectionAssets(target);
     preloadNextSection();
     if (immediate) {
       navigationInProgress = true;
       completeWelcomeImmediately();
       const preceding = internship ? internships.slice(0, internships.indexOf(internship) + 1) : [];
       // 跳转只短暂等待目标板块本身；上方的旧板块排到后台加载，图片和视频有固定比例，加载完原位出现，不会挤动布局。
-      preceding.forEach((item) => { if (item !== internship) void loadSectionAssets(item.id, PRIORITY.background); });
+      preceding.forEach((item) => { if (item !== internship) queueSectionAssets(item.id, PRIORITY.background); });
       if (internship) await waitForSectionAssets(internship.id, 1500);
       if (version !== flowVersion) return;
       preceding.forEach((item) => {
@@ -1079,10 +1132,13 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     };
   };
   let suppressViewerClick = false;
+  let imageViewerActive = false;
   let imageViewerClosing = false;
   let imageViewerCloseTimer = 0;
-  let imageViewerToken = 0;
+  let fullViewerImage = null;
   let imageViewerCloseEndListener = null;
+  // close 事件会在下一帧清理弹窗，清理前不能用同一个舞台打开另一项媒体。
+  const isViewerBusy = () => imageViewerActive || activeInlineVideo || activePlayable || isViewerOpen();
   const cancelImagePointerGesture = (event) => {
     if (event?.pointerId !== undefined && imagePointerGesture && event.pointerId !== imagePointerGesture.pointerId) return;
     imagePointerGesture = null;
@@ -1138,7 +1194,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
   terminalScreen.addEventListener("click", (event) => {
     const openButton = event.target.closest(".intern-image-open");
     const image = openButton?.querySelector("img.is-active") || openButton?.querySelector("img");
-    if (!image || openButton.disabled || typeof internImageViewer.showModal !== "function") return;
+    if (!image || openButton.disabled || isViewerBusy() || typeof internImageViewer.showModal !== "function") return;
     // width/height 写的是原图尺寸，比例以它为准（内联可能是缩小的展示版本）。
     const width = Number(image.getAttribute("width")) || image.naturalWidth;
     const height = Number(image.getAttribute("height")) || image.naturalHeight;
@@ -1146,25 +1202,30 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     // 长横图（宽高比 ≥ 2.5）宽度只占屏幕 5/8，避免横向铺满。
     internImageViewer.classList.toggle("is-wide", Boolean(width && height && width / height >= 2.5));
     // 先显示已解码的内联图，原图（data-full）下载并解码后再替换，打开时不会空白。
-    const viewerToken = imageViewerToken += 1;
-    internImageViewerImage.src = image.currentSrc || image.src;
+    if (image.dataset.src) void requestAsset(image, PRIORITY.now);
+    const preview = image.currentSrc || image.getAttribute("src");
+    if (preview) internImageViewerImage.src = preview;
     if (image.dataset.full) {
       const full = new Image();
+      fullViewerImage = full;
       full.src = image.dataset.full;
       full.decode().then(() => {
-        if (viewerToken === imageViewerToken && internImageViewer.open) internImageViewerImage.src = full.src;
-      }).catch(() => {});
+        if (fullViewerImage === full && internImageViewer.open) internImageViewerImage.src = full.src;
+      }).catch(() => {}).finally(() => {
+        if (fullViewerImage === full) fullViewerImage = null;
+      });
     }
     internImageViewerImage.alt = image.alt;
     clearImageViewerCloseAnimation();
     resetImageZoom();
     internImageViewer.showModal();
-    pauseCoveredMedia();
+    imageViewerActive = true;
+    syncInlineMedia();
     playImageRevealSound();
   });
   terminalScreen.addEventListener("click", (event) => {
     const openButton = event.target.closest(".intern-video-open");
-    if (!openButton || openButton.disabled) return;
+    if (!openButton || openButton.disabled || isViewerBusy()) return;
     const video = openButton.querySelector("video");
     if (video) openVideoViewer(video);
     else if (openButton.closest(".case-playable")) openPlayableViewer(openButton.closest(".case-playable"));
@@ -1290,11 +1351,15 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     event.preventDefault();
     closeImageViewer();
   });
-  internImageViewer.addEventListener("close", (event) => {
+  internImageViewer.addEventListener("close", () => {
     mediaViewerClosedAt = performance.now();
+    imageViewerActive = false;
     clearImageViewerCloseAnimation();
     resetImageZoom();
-    resumeCoveredMedia();
+    fullViewerImage?.removeAttribute("src");
+    fullViewerImage = null;
+    internImageViewerImage.removeAttribute("src");
+    syncInlineMedia();
   });
   window.addEventListener("resize", () => {
     if (internImageViewer.open) resetImageZoom();
@@ -1386,6 +1451,8 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     activeInlineVideo = inlineVideo;
     // 直接复用内联的那个 video 元素，已缓冲的数据不会丢；弹窗里从头开始播放。
     inlineVideoHome = inlineVideo.parentElement;
+    setVideoPoster(inlineVideo);
+    setVideoSource(inlineVideo);
     inlineVideo.currentTime = 0;
     inlineVideo.muted = false;
     inlineVideo.controls = false;
@@ -1395,6 +1462,8 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     const width = inlineVideo.videoWidth || Number(inlineVideo.getAttribute("width"));
     const height = inlineVideo.videoHeight || Number(inlineVideo.getAttribute("height"));
     if (width && height) internVideoViewer.style.setProperty("--video-ratio", String(width / height));
+    inlineVideoObserver?.unobserve(inlineVideo);
+    inlineVideoVisible.delete(inlineVideo);
     internVideoViewerStage.append(inlineVideo);
     videoControlsEvents = new AbortController();
     inlineVideo.addEventListener("seeked", () => {
@@ -1408,11 +1477,11 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     videoToggle.hidden = false;
     syncVideoControls();
     internVideoViewer.showModal();
-    pauseCoveredMedia();
+    syncInlineMedia();
     playImageRevealSound();
     playMedia(inlineVideo);
   };
-  // 弹窗里从头加载一份完整帧率的试玩；内联预览只暂停不卸载，关闭弹窗后无需重新加载。
+  // 弹窗里从头加载一份完整帧率的试玩，先释放内联预览的 WebGL 上下文。
   let activePlayable = null;
   let playableViewerFrame = null;
   let playableViewerTimer = 0;
@@ -1420,6 +1489,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     const inlineFrame = media.querySelector("iframe");
     const src = (inlineFrame?.dataset.src || inlineFrame?.getAttribute("src") || "").replace(/\?preview$/, "");
     if (!src || src === "about:blank" || typeof internVideoViewer.showModal !== "function") return;
+    playables.forEach(evictPlayable);
     activePlayable = media;
     const frame = document.createElement("iframe");
     frame.title = inlineFrame.title;
@@ -1429,7 +1499,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     internVideoViewer.setAttribute("aria-label", "试玩");
     internVideoViewerStage.append(frame);
     internVideoViewer.showModal();
-    pauseCoveredMedia();
+    syncInlineMedia();
     playImageRevealSound();
     // 等弹窗展开动画结束再加载，加载占用不会让动画掉帧；试玩自带加载封面。
     playableViewerTimer = window.setTimeout(() => {
@@ -1439,11 +1509,18 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
   };
   // 沙箱试玩转发 Escape。内联预览画出首帧后再盖住封面。
   window.addEventListener("message", (event) => {
-    if (event.data?.playable === "escape" && playableViewerFrame && event.source === playableViewerFrame.contentWindow) closeVideoViewer();
-    if (event.data?.playable !== "ready") return;
-    for (const media of playables.keys()) {
-      const frame = media.querySelector("iframe[src]:not([data-src])");
-      if (frame && event.source === frame.contentWindow) frame.classList.add("is-loaded");
+    const action = event.data?.playable;
+    if (action === "escape" && playableViewerFrame && event.source === playableViewerFrame.contentWindow) closeVideoViewer();
+    if (action !== "ready" && action !== "failed") return;
+    for (const state of playables.values()) {
+      const { frame } = state;
+      if (!frame.hasAttribute("src") || event.source !== frame.contentWindow) continue;
+      if (action === "ready") frame.classList.add("is-loaded");
+      else {
+        state.failed = state.visible;
+        evictPlayable(state);
+      }
+      break;
     }
   });
   const closeVideoViewer = () => {
@@ -1464,6 +1541,8 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
       playableViewerFrame?.remove();
       playableViewerFrame = null;
       internVideoViewer.setAttribute("aria-label", "视频播放");
+      const state = playables.get(activePlayable);
+      if (state) state.failed = false;
       activePlayable = null;
     }
     videoControlsEvents?.abort();
@@ -1487,9 +1566,10 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
       video.removeAttribute("aria-label");
       if (inlineVideoHome) inlineVideoHome.append(video);
       inlineVideoHome = null;
+      inlineVideoObserver?.observe(video);
     }
     // 放回原位的视频与弹窗期间暂停的内联视频一起恢复（仍按视口可见性判断）。
-    resumeCoveredMedia();
+    syncInlineMedia();
   });
 
   let pointerStart = null;
@@ -1681,11 +1761,13 @@ function syncCaseMediaWidth(internships) {
     probe.querySelectorAll("[id]").forEach((element) => element.removeAttribute("id"));
     // 副本只用于测量：已加载的视频和试玩 iframe 克隆进文档会重新下载，
     // 每次缩放窗口都会白白占用带宽和主线程。试玩 iframe 绝对定位、不影响布局，直接去掉；
-    // 视频尺寸由资源位比例和 width/height 属性决定，去掉 src/poster 不改变测量结果。
+    // 图片和视频尺寸由资源位比例和 width/height 属性决定，去掉资源地址不改变测量结果。
     probe.querySelectorAll("iframe").forEach((element) => element.remove());
-    probe.querySelectorAll("video").forEach((element) => {
-      element.preload = "none";
+    probe.querySelectorAll("video, img").forEach((element) => {
       element.removeAttribute("src");
+      element.removeAttribute("srcset");
+      if (element.tagName !== "VIDEO") return;
+      element.preload = "none";
       element.removeAttribute("poster");
       element.removeAttribute("autoplay");
     });

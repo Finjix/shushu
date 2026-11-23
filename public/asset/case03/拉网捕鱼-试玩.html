@@ -63,6 +63,18 @@
   let failed = false;
   let started = false;
   let timeout;
+  const assetUrls = new Map();
+
+  function releaseGraphics() {
+    const canvas = document.querySelector('#wrap canvas[data-engine]');
+    canvas?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    for (const url of assetUrls.values()) URL.revokeObjectURL(url);
+    assetUrls.clear();
+  }
+
+  addEventListener('pagehide', (event) => {
+    if (!event.persisted) releaseGraphics();
+  });
 
   if (!preview) {
     logo.src = logo.dataset.src;
@@ -93,6 +105,9 @@
     if (ready || failed) return;
     failed = true;
     clearTimeout(timeout);
+    sync();
+    releaseGraphics();
+    if (preview && parent !== window) parent.postMessage({ playable: 'failed' }, '*');
     console.error('试玩加载失败', error);
     bar.hidden = true;
     status.textContent = /WebGL/i.test(String(error)) ? '当前设备无法启动 WebGL' : '试玩加载失败';
@@ -108,9 +123,14 @@
         try {
           const base64 = window[globalName];
           delete window[globalName];
-          const bytes = typeof Uint8Array.fromBase64 === 'function'
-            ? Uint8Array.fromBase64(base64)
-            : Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+          let bytes;
+          if (typeof Uint8Array.fromBase64 === 'function') {
+            bytes = Uint8Array.fromBase64(base64);
+          } else {
+            const binary = atob(base64);
+            bytes = new Uint8Array(binary.length);
+            for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+          }
           resolve(window.__unzip(bytes));
         } catch (error) {
           reject(error);
@@ -143,7 +163,7 @@
 
   async function boot() {
     const core = await loadArchive('拉网捕鱼-data.js', '__fishingCore');
-    const urls = new Map();
+    if (failed) return;
     const nativeFetch = window.fetch.bind(window);
     let audio;
     window.__R = (url) => {
@@ -151,8 +171,8 @@
       const key = assetKey(url);
       if (key === logoKey) return logo.dataset.src;
       if (!contains(core, key)) throw new Error('找不到试玩资源 ' + key);
-      if (!urls.has(key)) urls.set(key, URL.createObjectURL(new Blob([core[key]], { type: type(key) })));
-      return urls.get(key);
+      if (!assetUrls.has(key)) assetUrls.set(key, URL.createObjectURL(new Blob([core[key]], { type: type(key) })));
+      return assetUrls.get(key);
     };
     window.fetch = async (input, options) => {
       const url = typeof input === 'string' ? input : input.url || String(input);
@@ -190,7 +210,7 @@
           started = false;
           return;
         }
-        if (!preview) timeout = setTimeout(() => window.__fail(new Error('timeout')), 25000);
+        timeout = setTimeout(() => window.__fail(new Error('timeout')), 25000);
         boot().catch(window.__fail);
       }, 0));
     }

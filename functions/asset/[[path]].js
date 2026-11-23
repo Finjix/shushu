@@ -37,25 +37,40 @@ export const parseRange = (header, size) => {
 const sliceStream = (body, start, end) => {
   const reader = body.getReader();
   let offset = 0;
+  let closed = false;
+  const cancel = async (reason) => {
+    if (closed) return;
+    closed = true;
+    try {
+      await reader.cancel(reason);
+    } finally {
+      reader.releaseLock();
+    }
+  };
   return new ReadableStream({
     async pull(controller) {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) return controller.close();
-        const chunkStart = offset;
-        offset += value.byteLength;
-        if (offset <= start) continue;
-        controller.enqueue(value.subarray(Math.max(0, start - chunkStart), Math.min(value.byteLength, end + 1 - chunkStart)));
-        if (offset > end) {
-          controller.close();
-          reader.cancel().catch(() => {});
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (closed) return;
+          if (done) throw new Error("Video stream ended before the requested byte range.");
+          const chunkStart = offset;
+          offset += value.byteLength;
+          if (offset <= start) continue;
+          controller.enqueue(value.subarray(Math.max(0, start - chunkStart), Math.min(value.byteLength, end + 1 - chunkStart)));
+          if (offset > end) {
+            controller.close();
+            cancel().catch(() => {});
+          }
+          return;
         }
-        return;
+      } catch (error) {
+        if (closed) return;
+        cancel(error).catch(() => {});
+        throw error;
       }
     },
-    cancel(reason) {
-      return reader.cancel(reason);
-    },
+    cancel,
   });
 };
 
@@ -79,10 +94,11 @@ export async function onRequest({ request, env, next }) {
   const assetHeaders = new Headers(request.headers);
   assetHeaders.delete("Range");
   assetHeaders.delete("If-Range");
-  const asset = await env.ASSETS.fetch(new Request(request.url, { method: "GET", headers: assetHeaders }));
+  const isHead = request.method === "HEAD";
+  const asset = await env.ASSETS.fetch(new Request(request.url, { method: request.method, headers: assetHeaders }));
   const size = Number(asset.headers.get("Content-Length")) || VIDEO_SIZES[path];
   // 404、304 等以及压缩过的响应原样返回（分段按编码后的字节计算，这里不处理）。
-  if (asset.status !== 200 || !asset.body || !size || asset.headers.has("Content-Encoding")) return asset;
+  if (asset.status !== 200 || (!isHead && !asset.body) || !size || asset.headers.has("Content-Encoding")) return asset;
 
   const headers = new Headers(asset.headers);
   headers.set("Accept-Ranges", "bytes");
@@ -91,25 +107,18 @@ export async function onRequest({ request, env, next }) {
   const range = rangeHeader && (!ifRange || ifRange === asset.headers.get("ETag") || ifRange === asset.headers.get("Last-Modified"))
     ? parseRange(rangeHeader, size)
     : null;
-  const isHead = request.method === "HEAD";
-
+  if (isHead || range === UNSATISFIABLE) asset.body?.cancel().catch(() => {});
   if (range === UNSATISFIABLE) {
-    asset.body.cancel().catch(() => {});
     headers.set("Content-Range", `bytes */${size}`);
     headers.set("Content-Length", "0");
     return new Response(null, { status: 416, headers });
   }
   if (!range) {
     headers.set("Content-Length", String(size));
-    if (isHead) asset.body.cancel().catch(() => {});
     return new Response(isHead ? null : withLength(asset.body, size), { status: 200, headers });
   }
   const length = range.end - range.start + 1;
   headers.set("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
   headers.set("Content-Length", String(length));
-  if (isHead) {
-    asset.body.cancel().catch(() => {});
-    return new Response(null, { status: 206, headers });
-  }
-  return new Response(withLength(sliceStream(asset.body, range.start, range.end), length), { status: 206, headers });
+  return new Response(isHead ? null : withLength(sliceStream(asset.body, range.start, range.end), length), { status: 206, headers });
 }
