@@ -39,6 +39,8 @@ const animationToggle = document.querySelector("#animation-toggle");
 const startupPageToggle = document.querySelector("#startup-page-toggle");
 
 if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catCommand && terminalPrompt && catText && welcomeContent && welcomeText && typingCursor && terminalReady && terminalCursor && internships.length && internships.every((internship) => internship.id && internship.command && internship.commandText && internship.content) && internImageViewer && internImageViewerStage && internImageViewerImage && internVideoViewer && internVideoViewerStage && terminalScreen && settingsMenuToggle && settingsMenu && animationToggle && startupPageToggle && scrollHint) {
+  const sectionNav = terminalWindow.querySelector(".section-nav");
+  const sectionNavButtons = sectionNav?.querySelectorAll("[data-section-target]") ?? [];
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   const textTargets = [welcomeText, ...terminalWindow.querySelectorAll("[data-typewriter]")];
   const charactersByTarget = textTargets.map((target) => Array.from(target.textContent));
@@ -923,6 +925,9 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     const version = invalidateFlow();
     prepareSectionNavigation();
     currentSection = target;
+    sectionNavButtons.forEach((button) => {
+      button.setAttribute("aria-current", button.dataset.sectionTarget === target ? "location" : "false");
+    });
     void loadSectionAssets(target);
     preloadNextSection();
     if (immediate) {
@@ -1483,13 +1488,13 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     if (internship?.started && !isScreenLocked()) internship.followOutput = false;
   }, { passive: true });
   terminalWindow.addEventListener("wheel", (event) => {
-    if (!settingsMenu.hidden) return;
+    if (!settingsMenu.hidden || sectionNav?.contains(event.target)) return;
     const internship = getInternship(currentSection);
     if (event.deltaY < 0 && internship?.started && !isScreenLocked()) internship.followOutput = false;
     const atBottom = terminalScreen.scrollHeight - terminalScreen.clientHeight - terminalScreen.scrollTop <= 2;
     if (event.deltaY > 0 && !event.ctrlKey && atBottom) playNextSection();
   }, { passive: true });
-  settingsMenu.querySelectorAll("[data-section-target]").forEach((button) => {
+  sectionNavButtons.forEach((button) => {
     button.addEventListener("click", () => {
       const target = button.dataset.sectionTarget;
       closeSettingsMenu();
@@ -1497,6 +1502,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
       void requestSection(target, true);
     });
   });
+  if (sectionNav) sectionNav.hidden = false;
   terminalWindow.addEventListener("keydown", (event) => {
     if (event.target.closest("button, input, a")) return;
     const next = getNextInternship();

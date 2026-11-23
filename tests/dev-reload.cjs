@@ -42,7 +42,6 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core')
     const url = `http://127.0.0.1:${port}/`;
     await page.goto(url);
     await page.locator('#app-launch-icon').click();
-    await page.locator('#settings-menu-toggle').click();
     await page.locator('[data-section-target="internship"]').click();
     await page.locator('#scroll-hint').waitFor({ state: 'visible' });
     await page.waitForTimeout(500);
@@ -78,7 +77,6 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core')
     assert.equal(await page.evaluate(() => localStorage.getItem('finjix-skip-power-start')), null);
     // Revisit an earlier section after opening later ones: preserve both progress and view.
     const jump = async target => {
-      await page.locator('#settings-menu-toggle').click();
       await page.locator(`[data-section-target="${target}"]`).click();
     };
     await jump('case04');
@@ -104,7 +102,6 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core')
     });
     await blocked.goto(url);
     await blocked.locator('#app-launch-icon').click();
-    await blocked.locator('#settings-menu-toggle').click();
     await blocked.locator('[data-section-target="internship02"]').click();
     await blocked.locator('#intern02-content').waitFor({ state: 'visible' });
     await fs.appendFile(path.join(temp, 'main.js'), '\nwindow.testSecondUpdate = true;\n');

@@ -106,11 +106,48 @@ body { min-width: 320px; min-height: 100vh; margin: 0; }
 .terminal-settings-options legend { margin-bottom: 12px; padding: 0; color: #a7a9a4; font-size: 12px; letter-spacing: .08em; }
 .terminal-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 28px; font-size: 14px; cursor: pointer; }
 .terminal-setting-row input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); cursor: pointer; }
-.terminal-menu-divider { height: 1px; margin: 14px 0; background: var(--line); }
-.terminal-menu-heading { margin: 0 0 8px; color: #a7a9a4; font-size: 12px; letter-spacing: .08em; }
-.terminal-menu-target { display: block; width: 100%; padding: 8px; border: 0; border-radius: 5px; color: #ededed; background: transparent; text-align: left; cursor: pointer; }
-.terminal-menu-target:hover, .terminal-menu-target:focus-visible { outline: none; color: var(--accent); background: rgba(255, 255, 255, .06); }
-.terminal-menu-target code { font-family: var(--mono); font-size: 12px; }
+
+.section-nav {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 16px;
+  padding: 4px max(var(--titlebar-padding), env(safe-area-inset-right)) 4px max(var(--titlebar-padding), env(safe-area-inset-left));
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #474b41 transparent;
+}
+.section-nav button {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  color: #b4b8ae;
+  background: transparent;
+  font: 12px/1.5 var(--mono);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.section-nav button::before { content: ""; width: 6px; height: 1px; background: var(--muted); }
+.section-nav button[aria-current="location"]::before { background: var(--accent); }
+.section-nav button:hover { color: #ededed; }
+.section-nav button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+@media (min-width: 1200px) {
+  .section-nav {
+    position: absolute;
+    z-index: 1;
+    inset: calc(var(--titlebar-height) + 14px) auto auto var(--titlebar-padding);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    max-height: calc(100% - var(--titlebar-height) - 28px);
+    padding: 0 4px 0 0;
+    overflow-y: auto;
+  }
+}
 
 .terminal-screen {
   --screen-top: clamp(12px, 2.2vw, 32px);

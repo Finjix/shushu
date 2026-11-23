@@ -11,7 +11,6 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
   const errors = [];
   const watch = page => page.on('pageerror', error => errors.push(error.message));
   const jump = async (page, target) => {
-    await page.locator('#settings-menu-toggle').click();
     await page.locator(`[data-section-target="${target}"]`).click();
   };
   const readCase04Layout = content => {
@@ -90,7 +89,21 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
       });
       await page.goto(url);
       await page.locator('#scroll-hint').waitFor({ state: 'visible' });
+      const sectionNav = page.getByRole('navigation', { name: '页面目录' });
+      assert.equal(await sectionNav.getByRole('button').count(), 10);
+      const navBox = await sectionNav.boundingBox();
+      assert.ok(navBox.x < 30 && navBox.y < 60, 'Section navigation stays in the upper left');
+      if (width === 320) {
+        await sectionNav.locator('[data-section-target="about"]').focus();
+        assert.ok(await sectionNav.evaluate(nav => nav.scrollLeft > 0), 'Keyboard focus exposes later targets on narrow screens');
+        await sectionNav.locator('[data-section-target="welcome"]').focus();
+      }
+      await sectionNav.hover({ position: { x: 20, y: 10 } });
+      await page.mouse.wheel(0, 200);
+      await page.waitForTimeout(100);
+      assert.equal(await page.locator('#intern-section').isVisible(), false, 'Directory wheel must not advance');
       await page.locator('#settings-menu-toggle').click();
+      assert.equal(await page.locator('#terminal-settings-menu [data-section-target]').count(), 0);
       await page.locator('#terminal-settings-menu').hover();
       await page.mouse.wheel(0, 200);
       await page.waitForTimeout(100);
@@ -326,7 +339,8 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
     await animated.locator('#scroll-hint').waitFor({ state: 'visible' });
     await animated.locator('#settings-menu-toggle').click();
     await animated.locator('#animation-toggle').check();
-    await animated.locator('[data-section-target="internship"]').click();
+    await animated.keyboard.press('Escape');
+    await jump(animated, 'internship');
     await animated.waitForTimeout(100);
     await jump(animated, 'internship02');
     await animated.locator('#settings-menu-toggle').click();

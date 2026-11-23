@@ -23,8 +23,8 @@
         }
       }, { once: true });
     </script>
-    <link rel="stylesheet" href="/styles.css?v=172" />
-    <script src="/main.js?v=140" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=174" />
+    <script src="/main.js?v=142" defer></script>
     <title>Finjix</title>
   </head>
   <body>
@@ -48,20 +48,8 @@
 
       <section class="terminal-window" id="terminal-window" aria-label="Finjix 个人主页终端" tabindex="-1">
         <header class="terminal-titlebar">
-          <button class="terminal-lights" id="settings-menu-toggle" type="button" aria-label="打开跳转与设置菜单" aria-haspopup="dialog" aria-expanded="false" aria-controls="terminal-settings-menu" disabled><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i></button>
-          <div class="terminal-settings-menu" id="terminal-settings-menu" role="dialog" aria-label="跳转与设置" aria-modal="false" hidden>
-            <p class="terminal-menu-heading">跳转到</p>
-            <button class="terminal-menu-target" type="button" data-section-target="welcome"><code>WELCOME</code></button>
-            <button class="terminal-menu-target" type="button" data-section-target="internship"><code>实习经历 01</code></button>
-            <button class="terminal-menu-target" type="button" data-section-target="internship02"><code>实习经历 02</code></button>
-            <button class="terminal-menu-target" type="button" data-section-target="projects"><code>作品 SHOWCASE</code></button>
-            <button class="terminal-menu-target" type="button" data-section-target="casex"><code>FlowX AI 应用平台</code></button>
-            <button class="terminal-menu-target" type="button" data-section-target="case01"><code>精选案例 01</code></button>
-            <button class="terminal-menu-target" type="button" data-section-target="case02"><code>精选案例 02</code></button>
-            <button class="terminal-menu-target" type="button" data-section-target="case03"><code>精选案例 03</code></button>
-            <button class="terminal-menu-target" type="button" data-section-target="case04"><code>精选案例 04</code></button>
-            <button class="terminal-menu-target" type="button" data-section-target="about"><code>ABOUT ME</code></button>
-            <div class="terminal-menu-divider" aria-hidden="true"></div>
+          <button class="terminal-lights" id="settings-menu-toggle" type="button" aria-label="打开设置" aria-haspopup="dialog" aria-expanded="false" aria-controls="terminal-settings-menu" disabled><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i></button>
+          <div class="terminal-settings-menu" id="terminal-settings-menu" role="dialog" aria-label="设置" aria-modal="false" hidden>
             <fieldset class="terminal-settings-options">
               <legend>设置</legend>
               <label class="terminal-setting-row" for="animation-toggle"><span>动画效果</span><input id="animation-toggle" type="checkbox" /></label>
@@ -69,6 +57,19 @@
             </fieldset>
           </div>
         </header>
+
+        <nav class="section-nav" aria-label="页面目录" hidden>
+          <button type="button" data-section-target="welcome" aria-current="location">WELCOME</button>
+          <button type="button" data-section-target="internship">实习经历 01</button>
+          <button type="button" data-section-target="internship02">实习经历 02</button>
+          <button type="button" data-section-target="projects">作品 SHOWCASE</button>
+          <button type="button" data-section-target="casex">FlowX AI 应用平台</button>
+          <button type="button" data-section-target="case01">精选案例 01</button>
+          <button type="button" data-section-target="case02">精选案例 02</button>
+          <button type="button" data-section-target="case03">精选案例 03</button>
+          <button type="button" data-section-target="case04">精选案例 04</button>
+          <button type="button" data-section-target="about">ABOUT ME</button>
+        </nav>
 
         <div class="terminal-screen">
           <div class="terminal-session">
@@ -134,15 +135,15 @@
                       <video class="intern-video" data-src="/asset/intern02/聪哥动效-vp9-720x1280.webm" data-poster="/asset/intern02/聪哥动效-poster-540x960.webp" data-label="动效演示" width="720" height="1280" loop muted playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>
                     </button>
                   </div>
-                  <div class="intern-media intern-media-chat" hidden><button class="intern-image-open" type="button" aria-label="放大查看飞书智能体素材审核" disabled><img data-src="/asset/intern02/飞书智能体素材审核-v3.webp" alt="飞书智能体「MCC 番薯搬运工」审核《无尽冬日》明星口播素材，列出问题位置与修改建议" width="804" height="1176" /></button></div>
-                  <div class="intern-media intern-media-chat intern-media-chat-rules" hidden><button class="intern-image-open" type="button" aria-label="放大查看飞书智能体更新审片规范" disabled><img data-src="/asset/intern02/飞书智能体审片规范.webp" alt="飞书智能体「MCC 番薯搬运工」监听 GOF 审核群，读取群消息并自动更新审片规范" width="778" height="859" /></button></div>
+                  <div class="intern-media intern-media-chat" hidden><button class="intern-image-open" type="button" aria-label="放大查看飞书智能体素材审核" disabled><img data-src="/asset/intern02/material-review-masked-v2.webp" alt="飞书智能体素材审核：列出问题位置与修改建议（已脱敏）" width="804" height="1176" /></button></div>
+                  <div class="intern-media intern-media-chat intern-media-chat-rules" hidden><button class="intern-image-open" type="button" aria-label="放大查看飞书智能体更新审片规范" disabled><img data-src="/asset/intern02/review-rules-masked-v2.webp" alt="飞书智能体根据群内审核结论更新审片规范（已脱敏）" width="778" height="859" /></button></div>
                 </div>
                 <noscript>
                   <div class="intern-media-row">
                     <div class="intern-media is-visible"><video class="fallback-video" src="/asset/intern02/左右对比-vp9-1080x960.webm" poster="/asset/intern02/左右对比-poster-720x640.webp" width="1080" height="960" controls playsinline preload="metadata" aria-label="左右对比演示"></video></div>
                     <div class="intern-media intern-media-portrait is-visible"><video class="fallback-video" src="/asset/intern02/聪哥动效-vp9-720x1280.webm" poster="/asset/intern02/聪哥动效-poster-540x960.webp" width="720" height="1280" controls playsinline preload="metadata" aria-label="动效演示"></video></div>
-                    <div class="intern-media intern-media-chat is-visible"><a class="intern-image-open" href="/asset/intern02/飞书智能体素材审核-v3.webp"><img src="/asset/intern02/飞书智能体素材审核-v3.webp" alt="飞书智能体「MCC 番薯搬运工」审核《无尽冬日》明星口播素材，列出问题位置与修改建议（打开原图）" width="804" height="1176" loading="lazy" /></a></div>
-                    <div class="intern-media intern-media-chat intern-media-chat-rules is-visible"><a class="intern-image-open" href="/asset/intern02/飞书智能体审片规范.webp"><img src="/asset/intern02/飞书智能体审片规范.webp" alt="飞书智能体「MCC 番薯搬运工」监听 GOF 审核群，读取群消息并自动更新审片规范（打开原图）" width="778" height="859" loading="lazy" /></a></div>
+                    <div class="intern-media intern-media-chat is-visible"><a class="intern-image-open" href="/asset/intern02/material-review-masked-v2.webp"><img src="/asset/intern02/material-review-masked-v2.webp" alt="飞书智能体素材审核：列出问题位置与修改建议（打开脱敏图）" width="804" height="1176" loading="lazy" /></a></div>
+                    <div class="intern-media intern-media-chat intern-media-chat-rules is-visible"><a class="intern-image-open" href="/asset/intern02/review-rules-masked-v2.webp"><img src="/asset/intern02/review-rules-masked-v2.webp" alt="飞书智能体根据群内审核结论更新审片规范（打开脱敏图）" width="778" height="859" loading="lazy" /></a></div>
                   </div>
                 </noscript>
               </article>
@@ -341,11 +342,11 @@
                     </ol>
                   </div>
                   <div class="case-video-grid">
-                    <div class="intern-media case-figure" hidden><button class="intern-image-open" type="button" aria-label="放大查看 CLS 机器人食用指南" disabled><img data-src="/asset/case04/需求智能体流程-1280x720.webp" data-full="/asset/case04/需求智能体流程.webp" alt="CLS 机器人食用指南：在飞书中发布创意需求、上传创意素材的对话流程" width="2000" height="1125" /></button></div>
+                    <div class="intern-media case-figure" hidden><button class="intern-image-open" type="button" aria-label="放大查看 CLS 机器人食用指南" disabled><img data-src="/asset/case04/agent-workflow-masked-v2-1280x720.webp" data-full="/asset/case04/agent-workflow-masked-v2.webp" alt="CLS 机器人食用指南：在飞书中发布创意需求、上传创意素材的对话流程（已脱敏）" width="2000" height="1125" /></button></div>
                   </div>
                   <noscript>
                     <div class="case-video-grid">
-                      <div class="intern-media case-figure is-visible"><a class="intern-image-open" href="/asset/case04/需求智能体流程.webp"><img src="/asset/case04/需求智能体流程-1280x720.webp" alt="CLS 机器人食用指南（打开原图）" width="2000" height="1125" loading="lazy" /></a></div>
+                      <div class="intern-media case-figure is-visible"><a class="intern-image-open" href="/asset/case04/agent-workflow-masked-v2.webp"><img src="/asset/case04/agent-workflow-masked-v2-1280x720.webp" alt="CLS 机器人食用指南（打开脱敏图）" width="2000" height="1125" loading="lazy" /></a></div>
                     </div>
                   </noscript>
                 </div>
