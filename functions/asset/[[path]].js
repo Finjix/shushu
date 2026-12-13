@@ -10,6 +10,7 @@ export const VIDEO_SIZES = {
   "/asset/case02/成片03-vp9-720x1280.webm": 6742265,
   "/asset/casex/platform-demo.mp4": 16695512,
   "/asset/intern01/智能GIF生成-vp9-1600x900.webm": 2130813,
+  "/asset/intern02/feishu-demo.mp4": 8774454,
   "/asset/intern02/左右对比-vp9-1080x960.webm": 20471293,
   "/asset/intern02/聪哥动效-vp9-720x1280.webm": 1861036,
   "/asset/showcase/agent-xiaonai-demo-vp9-1200x675.webm": 1511247,
