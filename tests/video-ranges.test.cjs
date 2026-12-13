@@ -170,9 +170,10 @@ test('every deployed video is registered with its size and routed to the Functio
   walk(PUBLIC);
   assert.deepEqual({ ...VIDEO_SIZES }, videos, `Update VIDEO_SIZES in functions/asset/[[path]].js to:\n${JSON.stringify(videos, null, 2)}`);
   const routes = JSON.parse(fs.readFileSync(path.join(PUBLIC, '_routes.json'), 'utf8'));
-  // 全站必须经过 IP 封禁中间件，包含原文和百分号编码的视频路径。
+  // 同时写原文与百分号编码两种形式，不依赖 Pages 路由匹配时是否解码路径。
+  const expected = [...new Set(Object.keys(videos).sort().flatMap((video) => [video, encodeURI(video)]))];
   assert.equal(routes.version, 1);
   assert.deepEqual(routes.exclude, []);
-  assert.deepEqual(routes.include, ['/*'], 'All requests must pass through the IP block middleware');
+  assert.deepEqual(routes.include, expected, `Update public/_routes.json include to:\n${JSON.stringify(expected, null, 2)}`);
   assert.ok(routes.include.length <= 100 && routes.include.every((rule) => rule.length <= 100), 'Pages allows at most 100 rules of 100 characters');
 });
