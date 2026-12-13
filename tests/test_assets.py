@@ -1,6 +1,7 @@
 """Validate deployment assets and archived originals without modifying files."""
 import base64
 import io
+import json
 import re
 import unittest
 from zipfile import ZipFile
@@ -12,7 +13,6 @@ import subprocess
 
 
 def dimensions(path):
-    import json
     result = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
          "stream=width,height", "-of", "json", str(path)],
@@ -32,9 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "public"
 # Originals deployed as-is because the WebP came out larger than the source.
 DEPLOYED_ORIGINALS = {
-    "about/avatar.jpg",
-    "case01/marketing-popup.png",
-    "case03/拉网捕鱼-试玩-poster-360x780.jpeg",
+    *json.loads((ROOT / "scripts" / "deployed-originals.json").read_text(encoding="utf-8")),
     # Fragments identify files inside the playable resource archive.
     "case03/拉网捕鱼-data.js#assets/cc0/snow006/Snow006_2K-JPG_NormalGL.jpg",
     "case03/拉网捕鱼-data.js#assets/cc0/snow006/Snow006_2K-JPG_Roughness.jpg",

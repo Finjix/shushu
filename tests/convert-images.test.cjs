@@ -34,6 +34,23 @@ test('lossy quality 100, archive and references', t => {
   assert.deepEqual(webp, fs.readFileSync(reference));
   assert.match(fs.readFileSync(html, 'utf8'), /example.webp/);
 });
+test('registered originals coexist with new images and must match the archive', t => {
+  const { root, asset } = fixture(t);
+  const source = path.join(asset, 'about', 'avatar.jpg');
+  const archive = path.join(root, 'original-assets', 'about', 'avatar.jpg');
+  fs.mkdirSync(path.dirname(source));
+  fs.mkdirSync(path.dirname(archive), { recursive: true });
+  image(source);
+  fs.copyFileSync(source, archive);
+  image(path.join(asset, 'example.png'));
+  main(root);
+  assert.ok(fs.existsSync(path.join(asset, 'example.webp')));
+  assert.deepEqual(fs.readFileSync(source), fs.readFileSync(archive));
+  assert.ok(!fs.existsSync(path.join(asset, 'about', 'avatar.webp')));
+  fs.writeFileSync(source, 'changed');
+  assert.throws(() => main(root), /does not match archive/);
+  assert.notEqual(fs.readFileSync(archive, 'utf8'), 'changed');
+});
 test('archive conflict rejects entire batch', t => {
   const { root, asset } = fixture(t);
   image(path.join(asset, 'a.png'));

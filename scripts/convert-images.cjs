@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const deployedOriginals = new Set(require('./deployed-originals.json'));
 const ROOT = path.resolve(__dirname, '..');
 const extensions = new Set(['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tif', '.tiff']);
 function run(command, args) {
@@ -47,13 +48,20 @@ function main(root = ROOT) {
     const destination = source.slice(0, -path.extname(source).length) + '.webp';
     const parts = relative.split(path.sep);
     const original = path.join(archiveDir, ...(parts[0] === 'asset' ? parts.slice(1) : parts));
+    // 仅跳过登记过且与归档逐字节一致的原图。替换同名文件仍须报错。
+    if (parts[0] === 'asset' && deployedOriginals.has(parts.slice(1).join('/'))) {
+      if (!fs.existsSync(original) || !fs.readFileSync(source).equals(fs.readFileSync(original))) {
+        throw new Error(`Deployed original does not match archive: ${original}`);
+      }
+      return null;
+    }
     for (const target of [destination, original]) {
       const key = process.platform === 'win32' ? target.toLowerCase() : target;
       if (fs.existsSync(target) || planned.has(key)) throw new Error(`Refusing to overwrite: ${target}`);
       planned.add(key);
     }
     return { source, relative, destination, original };
-  });
+  }).filter(Boolean);
   // Reject animations before modifying any assets.
   for (const { source } of jobs) {
     const probe = JSON.parse(run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'json', source]));
