@@ -17,14 +17,28 @@
         document.documentElement.classList.toggle("no-animation", localStorage.getItem("finjix-no-animation") === "true");
         document.documentElement.classList.toggle("skip-power-start", localStorage.getItem("finjix-skip-power-start") === "true");
       } catch {}
+      // defer 脚本尚在下载时，启动图标已经可点。保留第一次点击，脚本就绪后执行一次。
+      document.addEventListener("click", (event) => {
+        if (!document.documentElement.classList.contains("js-loading") || !event.target.closest(".terminal-page")) return;
+        document.querySelector(".app-launch-hint").textContent = "Loading...";
+        document.addEventListener("DOMContentLoaded", () => {
+          if (document.documentElement.classList.contains("js-ready")) document.getElementById("app-launch-icon").click();
+        }, { once: true });
+      }, { once: true });
       window.addEventListener("load", () => {
         if (!document.documentElement.classList.contains("js-ready")) {
           document.documentElement.classList.remove("js-loading");
+          // 主脚本下载失败时，浏览器仍把 noscript 当作文本。复用本页静态回退内容。
+          for (const fallback of document.querySelectorAll(".intern-content noscript")) {
+            const template = document.createElement("template");
+            template.innerHTML = fallback.textContent;
+            fallback.replaceWith(template.content);
+          }
         }
       }, { once: true });
     </script>
-    <link rel="stylesheet" href="/styles.css?v=176" />
-    <script src="/main.js?v=145" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=177" />
+    <script src="/main.js?v=146" defer></script>
     <title>Finjix</title>
   </head>
   <body>
@@ -158,11 +172,11 @@
                 </div>
                 <p class="intern-role"><span data-intern-typewriter>AI 赋能 提效内容生产</span></p>
                 <p class="intern-date"><span data-intern-typewriter>技术 × 设计 × 制作</span></p>
-                <ul class="intern-gallery project-gallery" id="projects-gallery" aria-label="作品 SHOWCASE图片展示">
-                  <li class="intern-image-slot"><button class="intern-image-open" type="button" aria-label="放大查看作品 SHOWCASE 02" disabled><img data-src="/asset/showcase/1-1280x809.webp" data-full="/asset/showcase/1.webp" alt="作品 Showcase 01" width="3769" height="2383" /></button></li>
+                <ul class="intern-gallery project-gallery" id="projects-gallery" aria-label="作品 SHOWCASE图片展示" hidden>
+                  <li class="intern-image-slot"><button class="intern-image-open" type="button" aria-label="放大查看作品 SHOWCASE 01" disabled><img data-src="/asset/showcase/1-1280x809.webp" data-full="/asset/showcase/1.webp" alt="作品 Showcase 01" width="3769" height="2383" /></button></li>
                   <li class="intern-image-slot"><button class="intern-video-open" type="button" aria-label="弹窗观看分镜助手演示" disabled><video class="intern-video" data-src="/asset/showcase/分镜助手-vp9-1280x720.webm" data-poster="/asset/showcase/分镜助手-poster-960x540.webp" data-label="分镜助手演示" width="1280" height="720" loop muted playsinline preload="auto" aria-hidden="true" tabindex="-1"></video></button></li>
-                  <li class="intern-image-slot"><button class="intern-image-open" type="button" aria-label="放大查看作品 SHOWCASE 04" disabled><img data-src="/asset/showcase/3-1280x809.webp" data-full="/asset/showcase/3.webp" alt="作品 Showcase 03" width="1920" height="1214" /></button></li>
-                  <li class="intern-image-slot"><button class="intern-image-open" type="button" aria-label="放大查看作品 SHOWCASE 03" disabled><img data-src="/asset/showcase/2-1280x809.webp" data-full="/asset/showcase/2.webp" alt="作品 Showcase 02" width="1920" height="1214" /></button></li>
+                  <li class="intern-image-slot"><button class="intern-image-open" type="button" aria-label="放大查看作品 SHOWCASE 03" disabled><img data-src="/asset/showcase/3-1280x809.webp" data-full="/asset/showcase/3.webp" alt="作品 Showcase 03" width="1920" height="1214" /></button></li>
+                  <li class="intern-image-slot"><button class="intern-image-open" type="button" aria-label="放大查看作品 SHOWCASE 02" disabled><img data-src="/asset/showcase/2-1280x809.webp" data-full="/asset/showcase/2.webp" alt="作品 Showcase 02" width="1920" height="1214" /></button></li>
                   <li class="intern-image-slot"><button class="intern-video-open" type="button" aria-label="弹窗观看 Agent 小奈演示" disabled><video class="intern-video" data-src="/asset/showcase/agent-xiaonai-demo-vp9-1200x675.webm" data-poster="/asset/showcase/agent-xiaonai-demo-poster-960x540.webp" data-label="Agent 小奈演示" width="1200" height="675" loop muted playsinline preload="auto" aria-hidden="true" tabindex="-1"></video></button></li>
                   <li class="intern-image-slot"><button class="intern-image-open" type="button" aria-label="放大查看作品 SHOWCASE 06" disabled><img data-src="/asset/showcase/6-1280x809.webp" data-full="/asset/showcase/6.webp" alt="作品 Showcase 06" width="1577" height="997" /></button></li>
                 </ul>
@@ -262,9 +276,9 @@
                     <p class="intern-role"><span data-intern-typewriter>把人工混剪变成一次对话</span></p>
                     <p class="intern-description"><span data-intern-typewriter>《无尽冬日》有大量口播混剪视频投放需求，传统制作流程需人工选素材、剪辑、加字幕及包装，重复劳动多成本高。通过 Agent 工作流实现自动化：提供原片素材，AI 即可完成片段筛选、剪辑、字幕、包装及配乐，快速批量产出可投放成片</span></p>
                     <ol class="case-features">
-                      <li><span class="case-feature-index" aria-hidden="true">02</span><strong><span data-intern-typewriter>智能设计</span></strong><span class="case-feature-desc"><span data-intern-typewriter>AI 自主剪辑与包装</span></span></li>
-                      <li><span class="case-feature-index" aria-hidden="true">03</span><strong><span data-intern-typewriter>快速量产</span></strong><span class="case-feature-desc"><span data-intern-typewriter>约 30 秒完成一条成片</span></span></li>
-                      <li><span class="case-feature-index" aria-hidden="true">01</span><strong><span data-intern-typewriter>成本优化</span></strong><span class="case-feature-desc"><span data-intern-typewriter>单条成本约 0.1 美元</span></span></li>
+                      <li><span class="case-feature-index" aria-hidden="true">01</span><strong><span data-intern-typewriter>智能设计</span></strong><span class="case-feature-desc"><span data-intern-typewriter>AI 自主剪辑与包装</span></span></li>
+                      <li><span class="case-feature-index" aria-hidden="true">02</span><strong><span data-intern-typewriter>快速量产</span></strong><span class="case-feature-desc"><span data-intern-typewriter>约 30 秒完成一条成片</span></span></li>
+                      <li><span class="case-feature-index" aria-hidden="true">03</span><strong><span data-intern-typewriter>成本优化</span></strong><span class="case-feature-desc"><span data-intern-typewriter>单条成本约 0.1 美元</span></span></li>
                     </ol>
                   </div>
                   <div class="case-video-grid" id="case02-videos">

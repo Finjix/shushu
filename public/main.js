@@ -64,8 +64,8 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     return internships.slice(currentIndex + 1).find((internship) => !internship.started);
   };
   let activeNavButton = sectionNav?.querySelector('[aria-current="location"]');
-  const setSectionNav = (target) => {
-    if (activeNavButton?.dataset.sectionTarget === target) return;
+  const setSectionNav = (target, ensureVisible = false) => {
+    if (!ensureVisible && activeNavButton?.dataset.sectionTarget === target) return;
     const button = sectionNavButtons.find((item) => item.dataset.sectionTarget === target);
     if (!button) return;
     activeNavButton?.removeAttribute("aria-current");
@@ -80,6 +80,8 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     sectionNav.scrollTop += Math.min(0, rect.top - navRect.top)
       + Math.max(0, rect.bottom - navRect.top - sectionNav.clientHeight);
   };
+  // 仅在板块顶端对齐时跟随布局变化，回看正文时交给浏览器保留阅读位置。
+  let alignedSection = null;
   let sectionNavFrame = 0;
   const scheduleSectionNav = () => {
     if (!sectionNav || sectionNavFrame) return;
@@ -89,10 +91,15 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
       if (navigationInProgress) return;
       const { scrollTop, scrollHeight, clientHeight } = terminalScreen;
       const atBottom = scrollTop > 0 && scrollHeight - clientHeight - scrollTop <= 2;
-      const readingLine = terminalScreen.getBoundingClientRect().top + Math.min(clientHeight / 4, 120);
+      const screenTop = terminalScreen.getBoundingClientRect().top;
+      const readingLine = screenTop + Math.min(clientHeight / 4, 120);
+      alignedSection = null;
       for (let index = internships.length - 1; index >= 0; index -= 1) {
         const { id, section } = internships[index];
-        if (!section.hidden && (atBottom || section.getBoundingClientRect().top <= readingLine)) {
+        if (section.hidden) continue;
+        const top = section.getBoundingClientRect().top;
+        if (atBottom || top <= readingLine) {
+          if (Math.abs(top - screenTop) <= 2) alignedSection = section;
           setSectionNav(id);
           return;
         }
@@ -170,6 +177,10 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
   const requestAsset = (element, priority) => {
     let job = assetJobs.get(element);
     if (!job) {
+      // 后台预取可能在断网时失败。再次进入板块或打开预览时才重试，不循环请求。
+      if (!element.dataset.src && priority === PRIORITY.now && element.complete && !element.naturalWidth && element.hasAttribute("src")) {
+        element.dataset.src = element.getAttribute("src");
+      }
       if (!element.dataset.src) return Promise.resolve(element);
       job = { element, priority, sequence: jobSequence += 1, started: false, fetched: false, done: false };
       job.promise = new Promise((resolve) => { job.resolve = resolve; });
@@ -307,9 +318,11 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     setVideoSource(video);
     if (video.paused) playMedia(video);
   };
+  const syncRotators = setupMediaRotators(internships, isViewerOpen);
   const syncInlineMedia = () => {
     internships.forEach((internship) => internship.videos.forEach(playInlineVideo));
     playables.forEach((_, media) => syncPlayable(media));
+    syncRotators();
   };
   const inlineVideoObserver = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
     entries.forEach(({ target: video, isIntersecting }) => {
@@ -336,17 +349,25 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     if (upcoming[0]) queueSectionAssets(upcoming[0].id, PRIORITY.next);
     if (upcoming[1]) queueSectionAssets(upcoming[1].id, PRIORITY.background);
   };
+  const pendingAnimations = new Set();
   const waitForAsset = (promise, timeout) => {
-    let timer;
-    const deadline = new Promise((resolve) => { timer = window.setTimeout(resolve, timeout); });
-    return Promise.race([promise, deadline]).finally(() => window.clearTimeout(timer));
+    // 切换板块或关闭动画时，同时结束资源等待，避免旧流程残留 Loading 提示。
+    let timer, cancel;
+    const deadline = new Promise((resolve) => {
+      cancel = resolve;
+      pendingAnimations.add(cancel);
+      timer = window.setTimeout(resolve, timeout);
+    });
+    return Promise.race([promise, deadline]).finally(() => {
+      window.clearTimeout(timer);
+      pendingAnimations.delete(cancel);
+    });
   };
   const waitForSectionAssets = (target, timeout = 5000) => waitForAsset(Promise.all(queueSectionAssets(target)), timeout);
   let noAnimation = document.documentElement.classList.contains("no-animation");
   let skipPowerStart = false;
   try { skipPowerStart = localStorage.getItem("finjix-skip-power-start") === "true"; } catch {}
   let flowVersion = 0;
-  const pendingAnimations = new Set();
   const wait = (duration, version = flowVersion) => new Promise((resolve) => {
     if (noAnimation || version !== flowVersion) return resolve();
     const finish = () => {
@@ -987,7 +1008,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     }
     if (version !== flowVersion) return;
     internship.finished = true;
-    internship.finishedAt = performance.now();
+    syncRotators();
     terminalWindow.classList.remove("is-typing");
     restartTerminalCursorBlink();
     if (internship.followOutput) {
@@ -1010,6 +1031,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
   const requestSection = async (target, immediate = false) => {
     const internship = getInternship(target);
     if (target !== "welcome" && !internship) return;
+    alignedSection = null;
     const version = invalidateFlow();
     prepareSectionNavigation();
     currentSection = target;
@@ -1054,8 +1076,8 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
         item.section.classList.add("has-screen-padding");
         item.started = true;
         item.finished = true;
-        item.finishedAt = performance.now();
       });
+      syncRotators();
       navigationInProgress = false;
     }
     const alreadyLoaded = internship ? internship.finished : welcomeFinished;
@@ -1202,7 +1224,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     // 长横图（宽高比 ≥ 2.5）宽度只占屏幕 5/8，避免横向铺满。
     internImageViewer.classList.toggle("is-wide", Boolean(width && height && width / height >= 2.5));
     // 先显示已解码的内联图，原图（data-full）下载并解码后再替换，打开时不会空白。
-    if (image.dataset.src) void requestAsset(image, PRIORITY.now);
+    void requestAsset(image, PRIORITY.now);
     const preview = image.currentSrc || image.getAttribute("src");
     if (preview) internImageViewerImage.src = preview;
     if (image.dataset.full) {
@@ -1407,6 +1429,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
   };
   const toggleViewerVideo = () => {
     if (!activeInlineVideo || scrubPointerId !== null || performance.now() - scrubEndedAt < 250) return;
+    if (activeInlineVideo.error) activeInlineVideo.load();
     if (activeInlineVideo.paused) playMedia(activeInlineVideo);
     else activeInlineVideo.pause();
     syncVideoControls();
@@ -1453,6 +1476,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     inlineVideoHome = inlineVideo.parentElement;
     setVideoPoster(inlineVideo);
     setVideoSource(inlineVideo);
+    if (inlineVideo.error) inlineVideo.load();
     inlineVideo.currentTime = 0;
     inlineVideo.muted = false;
     inlineVideo.controls = false;
@@ -1617,7 +1641,11 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
   if (sectionNav) {
     sectionNav.hidden = false;
     terminalScreen.addEventListener("scroll", scheduleSectionNav, { passive: true });
-    window.addEventListener("resize", scheduleSectionNav);
+    window.addEventListener("resize", () => {
+      restoreAlignedSection();
+      if (activeNavButton) setSectionNav(activeNavButton.dataset.sectionTarget, true);
+      scheduleSectionNav();
+    });
   }
   terminalWindow.addEventListener("keydown", (event) => {
     if (event.target.closest("button, input, a")) return;
@@ -1631,8 +1659,11 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
   const startFromLaunchScreen = () => {
     if (!hasStarted) void startExperience();
   };
-  syncCaseMediaWidth(internships);
-  startMediaRotators((rotator) => internships.find((item) => item.finished && item.section.contains(rotator))?.finishedAt ?? null);
+  const restoreAlignedSection = () => {
+    if (!alignedSection || navigationInProgress || alignedSection.hidden) return;
+    scrollToSection(alignedSection.dataset.section);
+  };
+  syncCaseMediaWidth(internships, restoreAlignedSection);
   terminalPage.addEventListener("click", startFromLaunchScreen);
   document.documentElement.classList.remove("js-loading");
   document.documentElement.classList.add("js-ready");
@@ -1693,36 +1724,53 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
   } else if (skipPowerStart) startWelcomeDirectly();
 }
 
-// 同一资源位轮播多张配图：每 2.5s 切换一次，前一张逆向收起后再展开下一张。
-// 从所在板块的打字与揭晓动画全部结束的时刻（getReadyTime）开始计时，2.5s 后切出第一张；板块被重置后重新等待。
-function startMediaRotators(getReadyTime) {
-  document.querySelectorAll(".media-rotator").forEach((rotator) => {
-    const images = [...rotator.querySelectorAll("img")];
-    const frame = rotator.querySelector(".intern-image-open");
-    if (images.length < 2 || !frame) return;
-    let index = 0;
-    let lastSwitch = null;
-    window.setInterval(() => {
-      const readyAt = getReadyTime(rotator);
-      if (rotator.hidden || !rotator.classList.contains("is-visible") || readyAt === null) {
-        lastSwitch = null;
-        return;
-      }
-      const now = performance.now();
-      if (lastSwitch === null) lastSwitch = readyAt;
-      if (document.hidden || now - lastSwitch < 2500) return;
-      lastSwitch = now;
-      frame.classList.remove("is-revealing");
-      frame.classList.add("is-hiding");
-      window.setTimeout(() => {
-        images[index].classList.remove("is-active");
-        index = (index + 1) % images.length;
-        images[index].classList.add("is-active");
-        frame.classList.remove("is-hiding");
-        frame.classList.add("is-revealing");
-      }, 330);
-    }, 50);
-  });
+// 只为已播放完且在视口内的轮播安排下一次切换，离屏或弹窗遮挡时取消计时和过渡。
+function setupMediaRotators(internships, isViewerOpen) {
+  const updates = [];
+  for (const item of internships) {
+    for (const rotator of item.section.querySelectorAll(".media-rotator")) {
+      const images = [...rotator.querySelectorAll("img")];
+      const frame = rotator.querySelector(".intern-image-open");
+      if (images.length < 2 || !frame) continue;
+      let visible = !("IntersectionObserver" in window);
+      let timer = 0;
+      let index = 0;
+      const sync = () => {
+        if (!visible || !item.finished || document.hidden || isViewerOpen()) {
+          clearTimeout(timer);
+          timer = 0;
+          frame.classList.remove("is-hiding", "is-revealing");
+        } else if (!timer) {
+          timer = window.setTimeout(rotate, 2500);
+        }
+      };
+      const rotate = () => {
+        const next = (index + 1) % images.length;
+        if (!images[next].naturalWidth) {
+          timer = 0;
+          sync();
+          return;
+        }
+        frame.classList.remove("is-revealing");
+        frame.classList.add("is-hiding");
+        timer = window.setTimeout(() => {
+          images[index].classList.remove("is-active");
+          index = next;
+          images[index].classList.add("is-active");
+          frame.classList.remove("is-hiding");
+          frame.classList.add("is-revealing");
+          timer = 0;
+          sync();
+        }, 330);
+      };
+      if ("IntersectionObserver" in window) new IntersectionObserver((entries) => {
+        visible = entries[entries.length - 1].isIntersecting;
+        sync();
+      }).observe(rotator);
+      updates.push(sync);
+    }
+  }
+  return () => updates.forEach((sync) => sync());
 }
 
 // 为对齐两栏而缩小正文的下限，低于它字号难以阅读。
@@ -1730,7 +1778,7 @@ const MIN_CASE_TEXT_SCALE = .9;
 
 // 资源位高度由左侧正文决定（CSS 拉伸），按 9:16（横版配图 16:9）反推列宽，避免横向溢出覆盖正文。
 // 正文逐字打出、资源位稍后才出现，列宽若跟随实时内容变化会挤动正文；因此用填满全文、显示全部资源位的离屏副本预先算定列宽。
-function syncCaseMediaWidth(internships) {
+function syncCaseMediaWidth(internships, restoreAlignedSection) {
   const desktop = window.matchMedia("(min-width: 701px)");
   const contents = [...document.querySelectorAll(".case-content")];
   const fullTexts = new Map(internships.map((internship) => [internship.content, internship.characters.map((characters) => characters.join(""))]));
@@ -1865,6 +1913,7 @@ function syncCaseMediaWidth(internships) {
   // 每次测量要克隆板块并多次强制布局，逐帧执行会让拖拽卡顿。
   const pendingUpdates = new Set();
   let pendingTimer = 0;
+  if (!("ResizeObserver" in window)) return;
   const observer = new ResizeObserver((entries) => entries.forEach(({ target }) => {
     const width = target.getBoundingClientRect().width;
     if (!width) {
@@ -1882,10 +1931,14 @@ function syncCaseMediaWidth(internships) {
     pendingTimer = window.setTimeout(() => {
       pendingUpdates.forEach(update);
       pendingUpdates.clear();
+      restoreAlignedSection();
     }, 150);
   }));
   contents.forEach((content) => observer.observe(content));
-  desktop.addEventListener("change", () => contents.forEach(update));
+  desktop.addEventListener("change", () => {
+    contents.forEach(update);
+    restoreAlignedSection();
+  });
   window.addEventListener("finjix:styles-updated", () => contents.forEach(update));
   document.fonts?.ready.then(() => contents.forEach(update));
 }

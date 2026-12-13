@@ -214,7 +214,7 @@ body { min-width: 320px; min-height: 100vh; margin: 0; }
 .project-gallery .intern-image-open { height: auto; }
 .project-gallery .intern-image-open img { height: auto; object-fit: contain; }
 /* 16:9 演示视频比相邻截图略矮，在行内垂直居中，上下留白对称 */
-.project-gallery .intern-image-slot:has(.intern-video-open) { align-self: center; }
+.project-gallery .intern-image-slot:has(.intern-video-open) { align-self: center; aspect-ratio: 16 / 9; }
 .project-placeholder { display: grid; place-items: center; border: 1px dashed rgba(255, 255, 255, .12); color: var(--muted); font-family: var(--mono); font-size: clamp(10px, 1vw, 13px); }
 html:not(.js-loading):not(.js-ready) .project-placeholder { opacity: 1; clip-path: inset(0); }
 .intern-image-open { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
@@ -252,7 +252,7 @@ html:not(.js-loading):not(.js-ready) .project-placeholder { opacity: 1; clip-pat
 @media (min-width: 701px) {
   /* CASE 标题独占首行，右侧资源位与左侧正文顶部对齐。 */
   .case-content { display: grid; grid-template-columns: minmax(0, 1fr) var(--case-media-width, min(44%, 460px)); grid-template-rows: auto 1fr; column-gap: clamp(24px, 4vw, 56px); align-items: start; }
-  .case-content > .intern-heading { grid-column: 1; grid-row: 1; }
+  .case-content > .intern-heading { grid-column: 1 / -1; grid-row: 1; }
   .case-content > .case-result { display: contents; }
   .case-content .case-main { grid-column: 1; grid-row: 2; margin-top: clamp(20px, 3vh, 28px); }
   /* 右栏到达宽度上限仍矮于正文时，由脚本设置比例等比缩小正文（含字号与间距），使左右上下边对齐。 */
@@ -262,7 +262,6 @@ html:not(.js-loading):not(.js-ready) .project-placeholder { opacity: 1; clip-pat
   .case-content .case-video-grid .intern-media { --gap: clamp(16px, 1.8vw, 28px); flex: none; width: min(100cqh * 9 / 16, (100cqw - (var(--case-media-count, 1) - 1) * var(--gap)) / var(--case-media-count, 1)); max-width: none; align-self: flex-start; }
   /* CASE 04 正文字号固定；由脚本缩放右栏图片宽度，使图片底部与左侧正文（含指标）底部对齐。 */
   .case-content-agent { grid-template-columns: minmax(0, 1fr) var(--case-media-width, 42%); }
-  .case-content-agent > .intern-heading { grid-column: 1 / -1; }
   .case-content-agent .case-main { align-self: start; display: flex; flex-direction: column; }
   .case-content-agent .case-main > .intern-role { margin: 0; }
   .case-content-agent .case-body { margin-top: 24px; display: flex; flex-direction: column; }
@@ -368,6 +367,10 @@ html:not(.js-loading):not(.js-ready) .project-placeholder { opacity: 1; clip-pat
 .about-skills.is-visible, html:not(.js-loading):not(.js-ready) .about-skills { opacity: 1; clip-path: inset(0); }
 .about-skill-list { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .about-skill { position: relative; overflow: hidden; padding: 8px 15px; border: 1px solid rgba(196, 253, 24, .28); border-radius: 4px; color: #e4e7de; background: rgba(196, 253, 24, .025); font-family: var(--mono); font-size: clamp(13px, 1.1vw, 15px); line-height: 1.5; white-space: nowrap; }
+/* 无脚本时让原生媒体直接参与双栏网格，隐藏交互版的空容器。 */
+.case-result > noscript:has(.case-video-grid) { display: contents; }
+html:not(.js-loading):not(.js-ready) #case02-content { --case-media-count: 2; }
+html:not(.js-loading):not(.js-ready) :is(.intern-media-row, .case-video-grid):has(.intern-media[hidden]) { display: none; }
 .fallback-video { display: block; width: 100%; height: auto; }
 .intern-image-viewer-titlebar, .intern-video-viewer-titlebar { display: flex; flex: 0 0 var(--titlebar-height); align-items: center; padding-inline: var(--titlebar-padding); border-bottom: 1px solid var(--line); background: #171915; }
 .intern-image-viewer-lights { display: flex; align-items: center; gap: 8px; }
@@ -375,8 +378,8 @@ html:not(.js-loading):not(.js-ready) .project-placeholder { opacity: 1; clip-pat
 .intern-image-viewer-lights i:nth-child(2) { background: #febc2e; }
 .intern-image-viewer-lights i:nth-child(3) { background: #28c840; }
 .intern-image-viewer:not([open]) { display: none; }
-.intern-image-viewer[open] { position: fixed; display: flex; width: max(240px, min(90vw, calc((100vh - 24px - var(--titlebar-height)) * var(--image-ratio, 1.7778)))); width: max(240px, min(90vw, calc((100dvh - 24px - var(--titlebar-height)) * var(--image-ratio, 1.7778)))); max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); flex-direction: column; overflow: hidden; padding: 0; border: 1px solid rgba(255, 255, 255, .14); border-radius: 10px; color: #ededed; background: #0d0f0c; box-shadow: 0 24px 80px rgba(0, 0, 0, .55); animation: intern-image-viewer-enter .28s cubic-bezier(.2, .75, .25, 1) both; }
-.intern-image-viewer[open].is-wide { width: max(240px, min(62.5vw, calc((100vh - 24px - var(--titlebar-height)) * var(--image-ratio, 1.7778)))); width: max(240px, min(62.5vw, calc((100dvh - 24px - var(--titlebar-height)) * var(--image-ratio, 1.7778)))); }
+.intern-image-viewer[open] { position: fixed; display: flex; width: min(90vw, calc((100vh - 24px - var(--titlebar-height)) * var(--image-ratio, 1.7778))); width: min(90vw, calc((100dvh - 24px - var(--titlebar-height)) * var(--image-ratio, 1.7778))); max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); flex-direction: column; overflow: hidden; padding: 0; border: 1px solid rgba(255, 255, 255, .14); border-radius: 10px; color: #ededed; background: #0d0f0c; box-shadow: 0 24px 80px rgba(0, 0, 0, .55); animation: intern-image-viewer-enter .28s cubic-bezier(.2, .75, .25, 1) both; }
+.intern-image-viewer[open].is-wide { width: min(62.5vw, calc((100vh - 24px - var(--titlebar-height)) * var(--image-ratio, 1.7778))); width: min(62.5vw, calc((100dvh - 24px - var(--titlebar-height)) * var(--image-ratio, 1.7778))); }
 .intern-image-viewer[open].is-closing { animation: intern-image-viewer-exit .2s ease-in both; pointer-events: none; }
 .intern-image-viewer::backdrop { background: rgba(0, 0, 0, .86); backdrop-filter: blur(4px); animation: intern-image-viewer-backdrop .28s ease both; }
 .intern-image-viewer.is-closing::backdrop { animation: intern-image-viewer-backdrop-exit .2s ease-in both; }
@@ -386,7 +389,7 @@ html:not(.js-loading):not(.js-ready) .project-placeholder { opacity: 1; clip-pat
 .intern-image-viewer-stage.is-dragging { cursor: grabbing; }
 .intern-image-viewer-stage > img { display: block; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; }
 .intern-video-viewer:not([open]) { display: none; }
-.intern-video-viewer[open] { position: fixed; display: flex; width: max(240px, min(90vw, calc((100vh - 24px - var(--titlebar-height)) * var(--video-ratio, 1.125)))); width: max(240px, min(90vw, calc((100dvh - 24px - var(--titlebar-height)) * var(--video-ratio, 1.125)))); max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); flex-direction: column; overflow: hidden; padding: 0; border: 1px solid rgba(255, 255, 255, .14); border-radius: 10px; color: #ededed; background: #0d0f0c; box-shadow: 0 24px 80px rgba(0, 0, 0, .55); animation: intern-image-viewer-enter .28s cubic-bezier(.2, .75, .25, 1) both; }
+.intern-video-viewer[open] { position: fixed; display: flex; width: min(90vw, calc((100vh - 24px - var(--titlebar-height)) * var(--video-ratio, 1.125))); width: min(90vw, calc((100dvh - 24px - var(--titlebar-height)) * var(--video-ratio, 1.125))); max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); flex-direction: column; overflow: hidden; padding: 0; border: 1px solid rgba(255, 255, 255, .14); border-radius: 10px; color: #ededed; background: #0d0f0c; box-shadow: 0 24px 80px rgba(0, 0, 0, .55); animation: intern-image-viewer-enter .28s cubic-bezier(.2, .75, .25, 1) both; }
 .intern-video-viewer::backdrop { background: rgba(0, 0, 0, .86); backdrop-filter: blur(4px); }
 .intern-video-viewer-stage { position: relative; display: flex; flex: 1 1 auto; align-items: center; justify-content: center; min-width: 0; min-height: 0; background: #000; }
 .intern-video-viewer-stage video { display: block; width: 100%; height: auto; object-fit: contain; }
@@ -439,7 +442,7 @@ html:not(.js-loading):not(.js-ready) .project-placeholder { opacity: 1; clip-pat
 @keyframes hint-breathe { 0%, 100% { opacity: .48; } 50% { opacity: 1; } }
 
 @media (max-width: 700px), (hover: none) and (pointer: coarse) {
-  .intern-image-viewer[open] {
+  .intern-image-viewer[open], .intern-image-viewer[open].is-wide {
     inset: 0;
     width: 100vw;
     height: 100vh;
@@ -505,10 +508,10 @@ html:not(.js-loading):not(.js-ready) .project-placeholder { opacity: 1; clip-pat
   .intern-date { font-size: 13px; }
   .intern-description { margin-top: 18px; font-size: 15.5px; line-height: 1.85; letter-spacing: .02em; }
 
-  /* 媒体：图片一行一张；实习02 横竖两段视频等高并排（宽度 2:1） */
+  /* 媒体：图片一行一张；实习02 一横两竖等高并排（宽度 2:1:1） */
   .intern-gallery, .intern-gallery.project-gallery { grid-template-columns: 1fr; gap: 12px; margin-top: 22px; }
   .intern-media { max-width: none; margin-top: 22px; }
-  .intern-media-row { display: grid; grid-template-columns: minmax(0, 1080fr) minmax(0, 540fr) minmax(0, 656fr) minmax(0, 869fr); gap: 10px; margin-top: 22px; }
+  .intern-media-row { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 22px; }
   .intern-media-row .intern-media, .intern-media-row .intern-media-portrait { max-width: none; margin: 0; }
 
   /* 精选案例 */

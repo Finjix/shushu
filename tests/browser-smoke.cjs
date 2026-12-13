@@ -75,7 +75,60 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
     await avatar.evaluate(img => img.decode());
     assert.equal(await fallback.locator('.about-skill').first().evaluate(tag => getComputedStyle(tag).opacity), '1');
     assert.equal(await fallback.locator('.terminal-screen').evaluate(screen => screen.scrollWidth <= screen.clientWidth), true);
+    await fallback.setViewportSize({ width: 844, height: 390 });
+    for (const video of await fallback.locator('.case-content .fallback-video').all()) {
+      assert.ok(await video.isVisible(), 'Desktop fallback videos participate in the case grid');
+    }
     await fallback.close();
+
+    // A visible launch icon may receive clicks before the deferred script has arrived.
+    const slow = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    watch(slow);
+    await slow.addInitScript(() => {
+      if (window === window.top) localStorage.setItem('finjix-no-animation', 'true');
+    });
+    let releaseScript;
+    const scriptGate = new Promise(resolve => { releaseScript = resolve; });
+    await slow.route('**/main.js*', async route => {
+      await scriptGate;
+      await route.continue();
+    });
+    let offline = true;
+    await slow.route(requestUrl => /1首页-v2-1280x718\.webp|智能GIF生成-vp9/.test(decodeURIComponent(requestUrl.pathname)),
+      route => offline ? route.abort() : route.continue());
+    await slow.goto(url, { waitUntil: 'commit' });
+    await slow.locator('#app-launch-icon').click();
+    releaseScript();
+    await slow.locator('#scroll-hint').waitFor();
+    await jump(slow, 'internship');
+    await slow.waitForFunction(() => {
+      const image = document.querySelector('#intern-gallery img');
+      return image.complete && !image.naturalWidth && document.querySelector('#intern-gallery video').error;
+    });
+    offline = false;
+    await slow.locator('#intern-gallery .intern-video-open').click();
+    await slow.waitForFunction(() => document.querySelector('dialog video')?.currentTime > 0);
+    await slow.keyboard.press('Escape');
+    await slow.locator('dialog video').waitFor({ state: 'detached' });
+    await jump(slow, 'internship');
+    await slow.waitForFunction(() => document.querySelector('#intern-gallery img').naturalWidth > 0);
+    const activeSlide = () => slow.locator('.media-rotator .is-active').getAttribute('alt');
+    const firstSlide = await activeSlide();
+    await slow.waitForFunction(alt => document.querySelector('.media-rotator .is-active').alt !== alt, firstSlide);
+    await jump(slow, 'internship02');
+    const pausedSlide = await activeSlide();
+    await slow.waitForTimeout(3000);
+    assert.equal(await activeSlide(), pausedSlide, 'Offscreen slides do not keep rotating');
+    await slow.close();
+
+    const missingScript = await browser.newPage();
+    watch(missingScript);
+    await missingScript.route('**/main.js*', route => route.abort());
+    await missingScript.goto(url);
+    await missingScript.locator('#casex-content .fallback-video[controls]').waitFor();
+    assert.equal(await missingScript.locator('.project-gallery:visible').count(), 1);
+    assert.equal(await missingScript.locator('.about-avatar img[src]').count(), 1);
+    await missingScript.close();
 
     for (const width of [320, 1280]) {
       const page = await browser.newPage({ viewport: { width, height: 720 } });
@@ -126,6 +179,13 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
       await page.locator('#terminal-window').focus();
       await page.keyboard.press('Enter');
       await page.locator('#intern02-media').waitFor({ state: 'visible' });
+      const row = await page.locator('#intern02-content .intern-media-row').evaluate(element => {
+        const videos = [...element.querySelectorAll('video')].map(v => v.getBoundingClientRect());
+        return { heights: videos.map(v => v.height), gap: element.getBoundingClientRect().right - videos.at(-1).right };
+      });
+      assert.equal(row.heights.length, 3);
+      assert.ok(Math.max(...row.heights) - Math.min(...row.heights) < 1, 'All three internship videos share a height');
+      if (width <= 700) assert.ok(Math.abs(row.gap) < 1, 'No empty column on mobile');
       await page.locator('#intern02-media .intern-video-open').click();
       await page.locator('#intern-video-viewer[open]').waitFor();
       const video = page.locator('#intern-video-viewer video');
@@ -238,6 +298,11 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
       await page.locator('#intern-image-viewer[open]').waitFor();
       await page.keyboard.press('Escape');
       await page.locator('#intern-image-viewer').waitFor({ state: 'hidden' });
+      await page.locator('.case-mosaic-strip .intern-image-open').click();
+      const wide = await page.locator('#intern-image-viewer[open]').boundingBox();
+      assert.equal(wide.width, width <= 700 ? width : width * 0.625, 'Wide preview respects the mobile breakpoint');
+      await page.keyboard.press('Escape');
+      await page.locator('#intern-image-viewer-image[src]').waitFor({ state: 'detached' });
       await jump(page, 'case03');
       await page.locator('#case03-content').waitFor({ state: 'visible' });
       await page.locator('#scroll-hint').waitFor({ state: 'visible' });
@@ -326,6 +391,24 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
       }).length;
     });
     assert.equal(offscreenPlaying, 0, 'Jumping must not play videos revealed off screen');
+    for (const width of [320, 701, 1440, 844]) {
+      await alignment.setViewportSize({ width, height: 390 });
+      await alignment.waitForTimeout(350);
+      const offset = await alignment.locator('#about-section').evaluate(section =>
+        section.getBoundingClientRect().top - section.closest('.terminal-screen').getBoundingClientRect().top);
+      assert.ok(Math.abs(offset) <= 2, `ABOUT ME stays aligned after resizing to ${width}px (offset ${offset})`);
+    }
+    await jump(alignment, 'case02');
+    for (const kind of ['image', 'video']) {
+      await alignment.locator(`#case02-videos .intern-${kind}-open`).click();
+      const dialog = alignment.locator('dialog[open]');
+      const bounds = await dialog.boundingBox();
+      const media = await dialog.locator('img, video').boundingBox();
+      assert.ok(media.y >= bounds.y && media.y + media.height <= bounds.y + bounds.height + 1,
+        `Portrait ${kind} fits within a short desktop window`);
+      await alignment.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'detached' });
+    }
     await alignment.close();
 
     const fullAnimation = await browser.newPage();
