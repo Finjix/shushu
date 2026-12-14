@@ -396,13 +396,15 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
   updateAnimationToggle();
   settingsMenuToggle.disabled = false;
   startupPageToggle.checked = !skipPowerStart;
-  animationToggle.addEventListener("change", () => {
-    noAnimation = !animationToggle.checked;
+  const setAnimationEnabled = (enabled) => {
+    if (enabled === !noAnimation) return;
+    noAnimation = !enabled;
     updateAnimationToggle();
     try { localStorage.setItem("finjix-no-animation", String(noAnimation)); } catch {}
     if (masterVolume) masterVolume.gain.setValueAtTime(noAnimation ? 0 : 0.5, audioContext.currentTime);
     if (noAnimation) [...pendingAnimations].forEach((finish) => finish());
-  });
+  };
+  animationToggle.addEventListener("change", () => setAnimationEnabled(animationToggle.checked));
   startupPageToggle.addEventListener("change", () => {
     skipPowerStart = !startupPageToggle.checked;
     document.documentElement.classList.toggle("skip-power-start", skipPowerStart);
@@ -1042,9 +1044,9 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
       navigationInProgress = true;
       completeWelcomeImmediately();
       const preceding = internship ? internships.slice(0, internships.indexOf(internship) + 1) : [];
-      // 跳转只短暂等待目标板块本身；上方的旧板块排到后台加载，图片和视频有固定比例，加载完原位出现，不会挤动布局。
+      // 关闭动画时直接显示正文，图片和视频按固定比例占位，加载完原位出现。
       preceding.forEach((item) => { if (item !== internship) queueSectionAssets(item.id, PRIORITY.background); });
-      if (internship) await waitForSectionAssets(internship.id, 1500);
+      if (internship && !noAnimation) await waitForSectionAssets(internship.id, 1500);
       if (version !== flowVersion) return;
       preceding.forEach((item) => {
         item.section.hidden = false;
@@ -1633,6 +1635,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
   sectionNavButtons.forEach((button) => {
     button.addEventListener("click", () => {
       const target = button.dataset.sectionTarget;
+      setAnimationEnabled(false);
       closeSettingsMenu();
       terminalWindow.focus({ preventScroll: true });
       void requestSection(target, true);
