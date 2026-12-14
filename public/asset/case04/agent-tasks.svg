@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"
+     font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">
+  <title>飞书 Agent 的需求发单与素材审核流程</title>
+  <desc>收集需求，整理信息并填写表格，自动发单。读取素材，对照需求审核，反馈审核结果。</desc>
+  <defs>
+    <linearGradient id="surface" x2="1" y2="1">
+      <stop stop-color="#222720"/>
+      <stop offset="1" stop-color="#111512"/>
+    </linearGradient>
+    <g id="lane">
+      <rect width="1200" height="290" rx="32" fill="#131613" stroke="#363d35" stroke-width="2"/>
+      <rect x="20" y="20" width="242" height="250" rx="22" fill="currentColor" opacity=".11"/>
+      <g fill="currentColor" opacity=".09">
+        <circle cx="425" cy="105" r="65"/>
+        <circle cx="725" cy="105" r="65"/>
+        <circle cx="1025" cy="105" r="65"/>
+      </g>
+      <path d="M534 105h82m-16-16 16 16-16 16m234-16h82m-16-16 16 16-16 16"
+            stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    </g>
+  </defs>
+  <rect width="1280" height="720" rx="36" fill="url(#surface)"/>
+  <g text-anchor="middle" font-size="46" fill="#f1f4ee">
+    <g transform="translate(40 48)" color="#c4fd18">
+      <use href="#lane"/>
+      <g stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path d="M111 133V62h66l16 16v55l-13 15-13-15-13 15-13-15-13 15-17-15z" fill="currentColor" fill-opacity=".12"/>
+        <path d="M132 86h39m-39 22h22"/>
+        <path d="M91 84h20m-20 24h20"/>
+        <path d="M392 76h66a5 5 0 0 1 5 5v41a5 5 0 0 1-5 5h-36l-20 15v-15h-10a5 5 0 0 1-5-5V81a5 5 0 0 1 5-5zM405 94h40m-40 16h23"/>
+        <rect x="689" y="74" width="72" height="62" rx="7"/>
+        <path d="M689 95h72m-72 20h72m-47-20v41"/>
+        <path d="M987 103l74-33-24 72-15-27zM1022 115l39-45"/>
+      </g>
+      <text x="141" y="230" fill="currentColor" font-weight="bold" font-size="50">需求管理</text>
+      <text x="425" y="228">收集需求</text>
+      <text x="725" y="228">整理填表</text>
+      <text x="1025" y="228">自动发单</text>
+    </g>
+    <g transform="translate(40 382)" color="#71dded">
+      <use href="#lane"/>
+      <g stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path d="M141 53l43 17v32q0 35-43 56-43-21-43-56V70z" fill="currentColor" fill-opacity=".12"/>
+        <path d="M122 103l14 14 25-28"/>
+        <rect x="387" y="77" width="76" height="56" rx="9"/>
+        <path d="M417 93l20 12-20 12z" fill="currentColor" stroke-width="4"/>
+        <circle cx="719" cy="99" r="30"/>
+        <path d="M741 121l20 20m-55-42 10 10 17-20"/>
+        <path d="M990 75h44a6 6 0 0 1 6 6v38a6 6 0 0 1-6 6h-15l-19 14v-14h-10a6 6 0 0 1-6-6V81a6 6 0 0 1 6-6z"/>
+        <path d="M1002 93h20m-20 14h10m37 2 16-12m-16 12 16 12m-16-12h22"/>
+      </g>
+      <text x="141" y="230" fill="currentColor" font-weight="bold" font-size="50">素材审核</text>
+      <text x="425" y="228">读取素材</text>
+      <text x="725" y="228">核对需求</text>
+      <text x="1025" y="228">反馈结果</text>
+    </g>
+  </g>
+</svg>

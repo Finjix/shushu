@@ -112,7 +112,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     scheduleSectionNav();
   };
   // 图片预加载队列。板块由 cat 手动触发，下一个板块是可预知的：
-  // 当前板块（now）立即加载且不受并发限制；下一板块（next）在后台预取；再往后或跳转时上方的旧板块（background）
+  // 当前板块（now）立即加载且不受并发限制；下一板块（next）在后台预取；再往后或跳转时的其余板块（background）
   // 只在前两者都没有排队时加载。省流量模式或 2G 网络下只加载当前板块。
   const PRIORITY = { now: 0, next: 1, background: 2 };
   const MAX_PREFETCH = 2;
@@ -1032,7 +1032,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     await executeSection(target, version);
   };
 
-  const requestSection = async (target, immediate = false) => {
+  const requestSection = async (target, revealSections = null) => {
     const internship = getInternship(target);
     if (target !== "welcome" && !internship) return;
     alignedSection = null;
@@ -1042,15 +1042,13 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     setSectionNav(target);
     queueSectionAssets(target);
     preloadNextSection();
-    if (immediate) {
+    if (revealSections) {
       navigationInProgress = true;
-      completeWelcomeImmediately();
-      const preceding = internship ? internships.slice(0, internships.indexOf(internship) + 1) : [];
-      // 关闭动画时直接显示正文，图片和视频按固定比例占位，加载完原位出现。
-      preceding.forEach((item) => { if (item !== internship) queueSectionAssets(item.id, PRIORITY.background); });
-      if (internship && !noAnimation) await waitForSectionAssets(internship.id, 1500);
-      if (version !== flowVersion) return;
-      preceding.forEach((item) => {
+      if (!welcomeFinished) completeWelcomeImmediately();
+      // 目录展开全文，开发预览恢复时只展开之前可见的板块。媒体加载不阻塞定位。
+      revealSections.forEach((item) => {
+        if (item !== internship) queueSectionAssets(item.id, PRIORITY.background);
+        if (item.finished) return;
         item.section.hidden = false;
         item.command.hidden = false;
         item.command.classList.remove("is-prompting");
@@ -1086,7 +1084,7 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     }
     const alreadyLoaded = internship ? internship.finished : welcomeFinished;
     if (alreadyLoaded) {
-      terminalReady.hidden = false;
+      terminalReady.hidden = !getNextInternship();
       if (internship) {
         internship.section.append(terminalReady);
         setCurrentInternship(internship);
@@ -1637,10 +1635,9 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
   sectionNavButtons.forEach((button) => {
     button.addEventListener("click", () => {
       const target = button.dataset.sectionTarget;
-      setAnimationEnabled(false);
       closeSettingsMenu();
       terminalWindow.focus({ preventScroll: true });
-      void requestSection(target, true);
+      void requestSection(target, internships);
     });
   });
   if (sectionNav) {
@@ -1699,10 +1696,9 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
       revealTerminal();
       const sections = state.sections.filter((item) => getInternship(item.id));
       const last = sections.at(-1)?.id || "welcome";
-      await requestSection(last, true);
       const target = state.currentSection === "welcome" || getInternship(state.currentSection)
         ? state.currentSection : last;
-      if (target !== last) await requestSection(target, true);
+      await requestSection(target, sections.map((saved) => getInternship(saved.id)));
       sections.forEach((saved) => {
         const item = getInternship(saved.id);
         ["has-screen-padding", "is-current-screen", "is-screen-reserved"].forEach((name) => {

@@ -70,6 +70,10 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
     assert.equal(await fallback.locator('.intern-logo').first().evaluate(img => getComputedStyle(img).opacity), '1');
     assert.equal(await fallback.locator('.intern-media .fallback-video').first().isVisible(), true);
     assert.equal(await fallback.locator('.intern-media .fallback-video').first().evaluate(video => video.controls), true);
+    const agentDiagram = fallback.locator('#case04-content noscript a');
+    await agentDiagram.scrollIntoViewIfNeeded();
+    await agentDiagram.locator('img').evaluate(img => img.decode());
+    assert.equal(await agentDiagram.evaluate(link => link.href === link.querySelector('img').currentSrc), true);
     const avatar = fallback.locator('.about-avatar img[src]');
     await avatar.scrollIntoViewIfNeeded();
     await avatar.evaluate(img => img.decode());
@@ -256,7 +260,9 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
       assert.equal(await page.locator('.terminal-screen').evaluate(screen => screen.scrollWidth <= screen.clientWidth), true);
       await jump(page, 'casex');
       await page.locator('#casex-content').waitFor({ state: 'visible' });
-      await page.locator('#scroll-hint').waitFor({ state: 'visible' });
+      assert.equal(await page.locator('.intern-section:visible').count(), 9);
+      assert.equal(await page.locator('#terminal-ready').isVisible(), false);
+      assert.equal(await page.locator('#animation-toggle').isChecked(), false, 'Jump keeps the manual setting');
       assert.equal(await page.locator('.terminal-screen').evaluate(screen => screen.scrollWidth <= screen.clientWidth), true);
       // Reproduce CASE X: the displayed slider AND decoded video frames must start at the midpoint.
       await page.locator('#casex-content .intern-video-open').click();
@@ -288,7 +294,6 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
       await jump(page, 'case01');
       await page.locator('#case01-content').waitFor({ state: 'visible' });
       await page.waitForFunction(() => [...document.querySelectorAll('#case01-content .intern-media')].every(media => media.classList.contains('is-visible')));
-      await page.locator('#scroll-hint').waitFor({ state: 'visible' });
       assert.equal(await page.locator('.terminal-screen').evaluate(screen => screen.scrollWidth <= screen.clientWidth), true);
       await page.waitForTimeout(100); // Let the ResizeObserver size the media column first.
       const mosaicLayout = await page.locator('#case01-content').evaluate(readMosaicLayout);
@@ -305,10 +310,8 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
       await page.locator('#intern-image-viewer-image[src]').waitFor({ state: 'detached' });
       await jump(page, 'case03');
       await page.locator('#case03-content').waitFor({ state: 'visible' });
-      await page.locator('#scroll-hint').waitFor({ state: 'visible' });
       await jump(page, 'case04');
       await page.locator('#case04-content').waitFor({ state: 'visible' });
-      await page.locator('#scroll-hint').waitFor({ state: 'visible' });
       await page.waitForTimeout(100);
       const case04Layout = await page.locator('#case04-content').evaluate(readCase04Layout);
       if (width > 700) {
@@ -316,10 +319,7 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
       } else {
         assert.ok(case04Layout.imageTop >= case04Layout.bodyBottom, 'CASE 04 remains stacked on mobile');
       }
-      await page.locator('#scroll-hint').waitFor({ state: 'visible' });
-      await page.waitForTimeout(450); // Ignore the intentional post-close navigation guard.
-      await page.locator('#terminal-window').focus();
-      await page.keyboard.press('Enter');
+      await page.locator('#about-section').evaluate(section => section.scrollIntoView({ block: 'start' }));
       await page.locator('#about-content .about-skills').waitFor({ state: 'visible' });
       await page.waitForFunction(() => document.querySelector('.about-avatar img').naturalWidth > 0
         && document.querySelector('.about-avatar').classList.contains('is-visible')
@@ -362,7 +362,7 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
     });
     await alignment.goto(url);
     await jump(alignment, 'case04');
-    await alignment.locator('#scroll-hint').waitFor({ state: 'visible' });
+    await alignment.locator('#case04-content').waitFor();
     for (const width of [800, 1024, 1751, 1920, 2560, 1280]) {
       await alignment.setViewportSize({ width, height: 950 });
       await alignment.waitForTimeout(400); // Column widths are recomputed ~150ms after resizing stops.
@@ -448,8 +448,8 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
     await animated.locator('#terminal-window.is-typing').waitFor();
     assert.equal(await animated.locator('#animation-toggle').isChecked(), true, 'Sequential navigation keeps animations enabled');
     await jump(animated, 'internship02');
-    assert.equal(await animated.locator('#animation-toggle').isChecked(), false);
-    assert.equal(await animated.locator('html.no-animation').count(), 1);
+    assert.equal(await animated.locator('#animation-toggle').isChecked(), true);
+    assert.equal(await animated.locator('html.no-animation').count(), 0);
     assert.equal(await animated.evaluate(() => localStorage.getItem('finjix-no-animation')), 'false', 'Jump preserves the manual preference');
     assert.equal(await animated.locator('#intern02-media').isVisible(), true);
     // 跳转会完整显示上方的板块：被打断的第一段不能停在打了一半的状态。
@@ -457,18 +457,15 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
     assert.match(await animated.locator('#intern-content .intern-description').innerText(), /覆盖 20\+ 个业务模块$/);
     assert.equal(await animated.locator('#intern-section .intern-logo').evaluate(img => img.classList.contains('is-visible')), true);
     await animated.waitForFunction(() => !document.querySelector('#terminal-window').classList.contains('is-typing'));
-    await animated.keyboard.press('Enter');
-    assert.equal(await animated.locator('.project-gallery:visible').count(), 1, 'The next section also skips typing');
+    assert.equal(await animated.locator('.project-gallery:visible').count(), 1);
+    assert.equal(await animated.locator('#about-content .about-skills.is-visible').count(), 1);
+    assert.equal(await animated.locator('#scroll-hint').isVisible(), false);
     await animated.reload();
     await animated.locator('#app-launch-icon').click();
     await animated.locator('#terminal-window.is-typing').waitFor();
     assert.equal(await animated.locator('#animation-toggle').isChecked(), true, 'Reload restores the manual preference');
-    await jump(animated, 'internship');
-    await animated.locator('#settings-menu-toggle').click();
-    await animated.locator('#animation-toggle').check();
-    await animated.keyboard.press('Escape');
-    assert.equal(await animated.locator('html.no-animation').count(), 0, 'Animation can be restored after a jump');
-    assert.equal(await animated.evaluate(() => localStorage.getItem('finjix-no-animation')), 'false');
+    await jump(animated, 'welcome');
+    assert.equal(await animated.locator('#about-content').isVisible(), true, 'Jumping to Welcome also expands the full page');
     await animated.close();
 
     const blocked = await browser.newPage();
@@ -486,7 +483,7 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:8000/';
     await blocked.locator('#animation-toggle').check();
     await blocked.keyboard.press('Escape');
     await jump(blocked, 'case04');
-    assert.equal(await blocked.locator('#animation-toggle').isChecked(), false);
+    assert.equal(await blocked.locator('#animation-toggle').isChecked(), true);
     assert.equal(await blocked.locator('#case04-content').isVisible(), true);
     await blocked.close();
 

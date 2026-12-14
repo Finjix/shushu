@@ -43,7 +43,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core')
     await page.goto(url);
     await page.locator('#app-launch-icon').click();
     await page.locator('[data-section-target="internship"]').click();
-    await page.locator('#scroll-hint').waitFor({ state: 'visible' });
+    await page.locator('#about-content').waitFor();
     await page.waitForTimeout(500);
     await page.evaluate(() => {
       history.replaceState({ unrelated: 'keep me' }, '');
@@ -71,7 +71,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core')
     await page.waitForFunction(() => window.testUpdatedScript === true);
     await page.waitForFunction(() => !window.__finjixDevPreview.restoringStyle?.isConnected);
     assert.equal(await page.locator('#intern-gallery').isVisible(), true);
-    assert.equal(await page.locator('#intern02-section').isVisible(), false);
+    assert.equal(await page.locator('#about-content').isVisible(), true);
     assert.ok(Math.abs(await page.locator('.terminal-screen').evaluate(el => el.scrollTop) - originalTop) < 2);
     assert.deepEqual(await page.evaluate(() => history.state), { unrelated: 'keep me' });
     assert.equal(await page.evaluate(() => localStorage.getItem('finjix-skip-power-start')), null);
