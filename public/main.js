@@ -400,11 +400,13 @@ if (terminalPage && appLaunchIcon && terminalWindow && bootActivity && catComman
     if (enabled === !noAnimation) return;
     noAnimation = !enabled;
     updateAnimationToggle();
-    try { localStorage.setItem("finjix-no-animation", String(noAnimation)); } catch {}
     if (masterVolume) masterVolume.gain.setValueAtTime(noAnimation ? 0 : 0.5, audioContext.currentTime);
     if (noAnimation) [...pendingAnimations].forEach((finish) => finish());
   };
-  animationToggle.addEventListener("change", () => setAnimationEnabled(animationToggle.checked));
+  animationToggle.addEventListener("change", () => {
+    setAnimationEnabled(animationToggle.checked);
+    try { localStorage.setItem("finjix-no-animation", String(noAnimation)); } catch {}
+  });
   startupPageToggle.addEventListener("change", () => {
     skipPowerStart = !startupPageToggle.checked;
     document.documentElement.classList.toggle("skip-power-start", skipPowerStart);
